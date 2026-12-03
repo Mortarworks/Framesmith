@@ -6,7 +6,7 @@ By Natop (generalwrex). MIT license.
 
 ## What it does
 
-- **Design on the real screen.** Every element is a real game frame. Drag to move, drag the gold grips to resize, everything snaps to a grid you pick (4 to 64 px). Center lines and a dark backdrop if you want them.
+- **Design on the real screen.** Every element is a real game frame. Drag to move, drag the gold grips to resize, everything snaps to the grid lines you see (any size from 2 to 64 px). Center lines and a dark backdrop if you want them.
 - **Elements:** Frame, Window (the game's window with title and close button), Button (panel, close X, icon, plain), Label, Checkbox, Text box, Bar, Picture, Divider, Slider, Dropdown, Scroll list, Tabs.
 - **Ready-made pieces:** settings window, yes / no dialog, unit frame, action bar, list window, tabbed window, info box.
 - **Nesting:** drop an element on a frame to put it inside (Alt keeps it out). The Elements tree shows it all; drag rows onto frames or between rows, or use Up / Down / In / Out.
@@ -18,13 +18,17 @@ By Natop (generalwrex). MIT license.
 - **Export:** clean, commented Lua (one `Create...()` function, or plain lines), a whole starter addon (`.toc` + `.lua` with a slash command), or a one-line design string to share. Text with quotes or new lines is always escaped right.
 - **Import:** paste exported code (the design sits in a comment at the bottom) or a design string. It's read as plain table text; nothing in it ever runs.
 - **Code window** (`/fsm code`): a Lua editor with colors and line numbers. It compiles your code as you type (nothing runs) and lints it: globals you set by accident, names the game doesn't have, unused locals, frames never placed. **Run** runs it on purpose and shows the error line.
+- **Logic, no code needed** (`/fsm logic`): boxes and cables. A **When** box (clicked, changed, shown, hidden, the addon loads, a slash command) cabled to **Do** boxes (show, hide, show / hide, set text, set value, tick / untick, say in chat, play a sound, wait, run your own Lua) and **If** boxes (if ticked, if shown). Test mode runs it, and the export writes it as plain Lua hooks and slash commands.
+- **The .toc editor** (`/fsm toc`): every field of the exported addon's `.toc` filled in for you (the game's version, your name, saved data named after the addon), a preview of how the AddOns list will show it, the file itself with colors and a Copy button, and ready-made templates (simple, per-character data, CurseForge-ready, plugin, library, dev tool).
 - **New projects start with a frame,** and starting Framesmith asks whether to open your last project.
 - **Exported addons keep their design in `Design.lua`** (not loaded by the game), so you can keep working on it later.
 - **Classic and Modern looks,** Simple and Advanced modes, a first-open setup and a tour.
+- **Settings window** (`/fsm options` or the cog): grid, lines, outlines, keyboard shortcuts, what to ask, export comments, code colors and each lint check, undo steps, minimap button, errors in chat. Errors are always kept for `/fsm bug`.
+- **Keyboard shortcuts** only work while your mouse is over the design or Framesmith's panels, so they never get in the way of playing.
 
 ## Commands
 
-`/fsm` (or `/framesmith`) starts and stops designing. `/fsm help` lists the rest: `test`, `projects`, `new`, `open`, `add`, `template`, `export`, `import`, `undo`, `redo`, `grid`, `panels`, `tour`, `setup`, `options`, `bug`, `about`. Key bindings are under Key Bindings > AddOns > Framesmith.
+`/fsm` (or `/framesmith`) starts and stops designing. `/fsm help` lists the rest: `test`, `projects`, `new`, `open`, `add`, `template`, `export`, `import`, `code`, `toc`, `logic`, `undo`, `redo`, `grid`, `panels`, `tour`, `setup`, `options`, `bug`, `about`. There's also a minimap button. Key bindings (design, test mode, projects) are under Key Bindings > AddOns > Framesmith.
 
 ## Framesmith Companion (Windows)
 
