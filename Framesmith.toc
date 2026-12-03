@@ -12,6 +12,7 @@
 ## SavedVariables: FramesmithDB
 
 Libs\MortarStack\MortarStack.xml
+Inbox.lua
 Core\Init.lua
 Core\Util.lua
 Core\Types.lua
@@ -33,6 +34,7 @@ UI\Inspector.lua
 UI\Projects.lua
 UI\ExportWindow.lua
 UI\CodeWindow.lua
+UI\Inbox.lua
 UI\Options.lua
 UI\Minimap.lua
 UI\Tour.lua

@@ -27,6 +27,7 @@ DEFAULTS = {
   confirmDelete = true,    -- ask before deleting a project
   startFrame = true,       -- a new project starts with a Frame in it
   askLast = true,          -- starting Framesmith asks: open the last project or a new one
+  inboxAsk = true,         -- after /reload: ask about designs the companion sent (changed outside the game)
   undoSteps = 60,
   mode = nil,              -- "simple" | "advanced" (nil = before the setup: everything shows)
   exportStyle = "function",-- "function": wrapped in a Create function; "plain": straight lines

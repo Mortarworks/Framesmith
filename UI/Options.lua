@@ -21,6 +21,7 @@ OPTIONS = {
   { "testPrint", "Test mode says what you clicked", "In test mode, clicks, ticks and picks are said in chat." },
   { "confirmDelete", "Ask before deleting a project", "Deleting a project can't be undone." },
   { "startFrame", "New projects start with a frame", "A new blank project has a Frame in it, picked, so you can start adding to it right away." },
+  { "inboxAsk", "Ask about changed designs", "When Framesmith Companion sends a design you changed outside the game (an addon's Design.lua), Framesmith asks after /reload: update the project, open it as a new one, see it in the code window, later, or ignore." },
   { "askLast", "Ask to open the last project", "Starting Framesmith asks: open the last project, start a new one, or see them all. Once a session." },
   { "exportComments", "Comments in exported code", "A comment above each element saying what it is." },
   { "exportDesign", "Design at the bottom of exports", "The design as plain table text at the end of exported code, so Import reads it back." },
@@ -34,7 +35,7 @@ OPTIONS = {
 }
 
 local function Build()
-  local p = Panel("FramesmithSettings", { title = "Framesmith Settings", w = 440, h = 712, key = "settings", strata = "TOOLTIP" })
+  local p = Panel("FramesmithSettings", { title = "Framesmith Settings", w = 440, h = 732, key = "settings", strata = "TOOLTIP" })
   p.solid = true
   SkinPanel(p)
   tinsert(UISpecialFrames, "FramesmithSettings")
