@@ -9,6 +9,7 @@
 # and the CurseForge project ID in the TOC (## X-Curse-Project-ID).
 # Wago: repository secret WAGO_API_TOKEN and ## X-Wago-ID in the TOC.
 # Without both, the Wago upload is skipped.
+# A second job (Windows) builds Framesmith Companion and adds it to the GitHub release.
 
 name: Package and release
 
@@ -31,3 +32,36 @@ jobs:
         with:
           fetch-depth: 0
       - uses: BigWigsMods/packager@v2
+
+  # Framesmith Companion (the Windows app) goes onto the same GitHub release as
+  # Framesmith-Companion.exe; the companion's update check downloads it from there.
+  companion:
+    needs: release
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Framesmith Companion
+        shell: powershell
+        run: ./companion/build.ps1 -Version $env:TAG
+      - name: Test the update side
+        shell: powershell
+        run: |
+          $out = ./companion/tests/run-update.ps1 | Out-String
+          $out
+          if ($out -notmatch 'problems: 0') { throw "companion update tests failed" }
+      - name: Upload to the release
+        shell: powershell
+        run: |
+          Copy-Item "companion/bin/Framesmith Companion.exe" "Framesmith-Companion.exe"
+          gh release view $env:TAG --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:TAG --repo $env:GITHUB_REPOSITORY --title $env:TAG --notes "Framesmith $env:TAG"
+            if ($LASTEXITCODE -ne 0) { throw "couldn't make the release" }
+          }
+          gh release upload $env:TAG "Framesmith-Companion.exe" --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE -ne 0) { throw "upload failed" }

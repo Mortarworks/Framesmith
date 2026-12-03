@@ -9,10 +9,22 @@
 // Saved data and designs are read as plain table text: nothing in them runs. Built with Windows'
 // own C# compiler (build.ps1), no downloads.
 //
+//  * Updates: asks GitHub for Framesmith's newest release (no personal info sent), shows a banner
+//    when the addon or the companion is older, and can update the companion by itself (the running
+//    exe is renamed to .old, the new one put in its place, and .old is deleted at the next start).
+//
 // Command line (for scripts and tests):
 //   FramesmithCompanion.exe --list <Framesmith.lua> --report <out.txt>
 //   FramesmithCompanion.exe --write <Framesmith.lua> <AddOns folder> <export folder> --report <out.txt>
 //   FramesmithCompanion.exe --send <AddOns folder> <addon folder> --report <out.txt>
+//   FramesmithCompanion.exe --version --report <out.txt>
+//   FramesmithCompanion.exe --compare <a> <b> --report <out.txt>            (-1, 0 or 1)
+//   FramesmithCompanion.exe --release <release.json> [--addon <x.y.z>] [--companion <x.y.z>] --report <out.txt>
+//   FramesmithCompanion.exe --url-ok <url> --report <out.txt>
+//   FramesmithCompanion.exe --check --report <out.txt>                      (asks GitHub now)
+//   FramesmithCompanion.exe --verify <exe> <release.json> --report <out.txt>   (size, SHA-256, --version)
+//   FramesmithCompanion.exe --install <new exe> [--target <exe>] --report <out.txt>  (the swap, no restart)
+//   FramesmithCompanion.exe --cleanup [--target <exe>] --report <out.txt>   (deletes leftover .old files)
 
 using System;
 using System.Collections.Generic;
@@ -21,6 +33,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -427,6 +440,297 @@ namespace Framesmith
     }
 
     // ------------------------------------------------------------------
+    // Versions and updates (GitHub releases)
+    // ------------------------------------------------------------------
+    public static class Versions
+    {
+        // "v1.2.3-beta" -> 1.2.3 with "beta" as the pre-release part
+        static void Split(string v, out int[] nums, out string pre)
+        {
+            v = (v ?? "").Trim();
+            if (v.StartsWith("v") || v.StartsWith("V")) v = v.Substring(1);
+            pre = "";
+            int dash = v.IndexOfAny(new[] { '-', '+', ' ' });
+            if (dash >= 0) { pre = v.Substring(dash + 1); v = v.Substring(0, dash); }
+            var parts = v.Split('.');
+            nums = new int[Math.Max(3, parts.Length)];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                int n;
+                var m = Regex.Match(parts[i], @"^\d+");
+                nums[i] = m.Success && int.TryParse(m.Value, NumberStyles.None, CultureInfo.InvariantCulture, out n) ? n : 0;
+            }
+        }
+
+        public static int Compare(string a, string b)
+        {
+            int[] x, y; string px, py;
+            Split(a, out x, out px);
+            Split(b, out y, out py);
+            for (int i = 0; i < Math.Max(x.Length, y.Length); i++)
+            {
+                int p = i < x.Length ? x[i] : 0, q = i < y.Length ? y[i] : 0;
+                if (p != q) return p < q ? -1 : 1;
+            }
+            if (px == py) return 0;
+            if (px == "") return 1;   // 1.2.0 is newer than 1.2.0-beta
+            if (py == "") return -1;
+            return Math.Sign(string.CompareOrdinal(px, py));
+        }
+
+        public static bool Valid(string v) { return !string.IsNullOrEmpty(v) && Regex.IsMatch(v.Trim(), @"^[vV]?\d+(\.\d+)*"); }
+
+        public static string Clean(string v)
+        {
+            v = (v ?? "").Trim();
+            return v.StartsWith("v") || v.StartsWith("V") ? v.Substring(1) : v;
+        }
+    }
+
+    public class Release
+    {
+        public string Tag, Version, Page, Published, AssetName, AssetUrl, AssetDigest;
+        public long AssetSize;
+        public bool HasCompanion { get { return !string.IsNullOrEmpty(AssetUrl); } }
+    }
+
+    public static class Updates
+    {
+        // Where releases come from. Moving the repository (to an organization, say) = change Owner.
+        public const string Owner = "generalwrex";
+        public const string Repo = Owner + "/Framesmith";
+        public const string Api = "https://api.github.com/repos/" + Repo + "/releases/latest";
+        public const string GitHubPage = "https://github.com/" + Repo + "/releases";
+        public const string CurseForge = "https://www.curseforge.com/wow/addons/framesmith";
+        public const string UserAgent = "Framesmith-Companion";
+        public const string AssetName = "Framesmith-Companion.exe";
+        // The asset link must be on github.com; its download may hop to these GitHub hosts
+        static readonly string[] DownloadHosts = { "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "github-releases.githubusercontent.com" };
+
+        public static string ExePath { get { return System.Reflection.Assembly.GetExecutingAssembly().Location; } }
+
+        public static Release Parse(string json)
+        {
+            var ser = new System.Web.Script.Serialization.JavaScriptSerializer();
+            var o = ser.DeserializeObject(json) as Dictionary<string, object>;
+            if (o == null) throw new FormatException("Not a release");
+            var r = new Release();
+            r.Tag = Str(o, "tag_name");
+            if (!Versions.Valid(r.Tag)) throw new FormatException("The release has no version tag");
+            r.Version = Versions.Clean(r.Tag);
+            r.Page = Str(o, "html_url");
+            r.Published = Str(o, "published_at");
+            var assets = Get(o, "assets") as object[];
+            if (assets != null)
+            {
+                Dictionary<string, object> best = null;
+                foreach (var a in assets.OfType<Dictionary<string, object>>())
+                {
+                    var name = Str(a, "name") ?? "";
+                    if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || name.IndexOf("Companion", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    if (best == null || string.Equals(name, AssetName, StringComparison.OrdinalIgnoreCase)) best = a;
+                }
+                if (best != null)
+                {
+                    r.AssetName = Str(best, "name");
+                    r.AssetUrl = Str(best, "browser_download_url");
+                    r.AssetDigest = Str(best, "digest");
+                    var size = Get(best, "size");
+                    r.AssetSize = size == null ? 0 : Convert.ToInt64(size, CultureInfo.InvariantCulture);
+                }
+            }
+            return r;
+        }
+
+        static object Get(Dictionary<string, object> t, string k) { object v; return t.TryGetValue(k, out v) ? v : null; }
+        static string Str(Dictionary<string, object> t, string k) { return Get(t, k) as string; }
+
+        static HttpWebRequest Request(string url)
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = UserAgent;
+            req.Timeout = 20000;
+            req.ReadWriteTimeout = 60000;
+            req.AllowAutoRedirect = false;
+            req.Proxy = WebRequest.DefaultWebProxy;
+            return req;
+        }
+
+        // The newest release, or null with a short reason ("no releases yet", offline...)
+        public static Release Fetch(out string why)
+        {
+            why = null;
+            // tests: FRAMESMITH_TEST_RELEASE = a release .json file used instead of asking GitHub
+            var fake = Environment.GetEnvironmentVariable("FRAMESMITH_TEST_RELEASE");
+            if (!string.IsNullOrEmpty(fake))
+            {
+                try { return Parse(Text.Read(fake)); }
+                catch (Exception ex) { why = "Test release: " + ex.Message; return null; }
+            }
+            try
+            {
+                var req = Request(Api);
+                req.Accept = "application/vnd.github+json";
+                req.AllowAutoRedirect = true;
+                using (var res = (HttpWebResponse)req.GetResponse())
+                using (var rd = new StreamReader(res.GetResponseStream(), Encoding.UTF8))
+                    return Parse(rd.ReadToEnd());
+            }
+            catch (WebException ex)
+            {
+                var res = ex.Response as HttpWebResponse;
+                if (res == null) why = "Couldn't reach GitHub (offline?).";
+                else if (res.StatusCode == HttpStatusCode.NotFound) why = "No releases yet.";
+                else if ((int)res.StatusCode == 403 || (int)res.StatusCode == 429) why = "GitHub says to wait a bit before asking again.";
+                else why = "GitHub answered " + (int)res.StatusCode + ".";
+            }
+            catch (Exception ex) { why = "Couldn't read GitHub's answer: " + ex.Message; }
+            return null;
+        }
+
+        public static bool HostOk(Uri u)
+        {
+            return u.Scheme == Uri.UriSchemeHttps && u.IsDefaultPort && DownloadHosts.Contains(u.Host.ToLowerInvariant());
+        }
+
+        // The link GitHub gives must be this repository's release download on github.com
+        public static bool AssetUrlOk(string url)
+        {
+            Uri u;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out u)) return false;
+            return u.Scheme == Uri.UriSchemeHttps && u.IsDefaultPort && u.Host.ToLowerInvariant() == "github.com"
+                && u.AbsolutePath.StartsWith("/" + Repo + "/releases/download/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string AddonVersion(string addOns)
+        {
+            try
+            {
+                var toc = Path.Combine(addOns ?? "", "Framesmith", "Framesmith.toc");
+                if (!File.Exists(toc)) return null;
+                foreach (var line in File.ReadAllLines(toc))
+                {
+                    var m = Regex.Match(line, @"^##\s*Version\s*:\s*(\S+)");
+                    if (m.Success) return m.Groups[1].Value;
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        // Downloads the companion from the release next to the running exe and checks it. Returns the file.
+        public static string Download(Release r, string exe)
+        {
+            if (!r.HasCompanion) throw new InvalidOperationException("This release has no companion download.");
+            if (!AssetUrlOk(r.AssetUrl)) throw new InvalidOperationException("The download link isn't a " + Repo + " release on github.com.");
+            var dest = exe + ".new";
+            var url = new Uri(r.AssetUrl);
+            for (int hop = 0; ; hop++)
+            {
+                if (hop > 5) throw new InvalidOperationException("Too many redirects.");
+                if (!HostOk(url)) throw new InvalidOperationException("The download went to " + url.Host + ", not GitHub.");
+                var req = Request(url.AbsoluteUri);
+                req.Accept = "application/octet-stream";
+                using (var res = (HttpWebResponse)req.GetResponse())
+                {
+                    int code = (int)res.StatusCode;
+                    if (code >= 300 && code < 400)
+                    {
+                        var loc = res.Headers["Location"];
+                        if (string.IsNullOrEmpty(loc)) throw new InvalidOperationException("A redirect with nowhere to go.");
+                        url = new Uri(url, loc);
+                        continue;
+                    }
+                    if (code != 200) throw new InvalidOperationException("The download answered " + code + ".");
+                    using (var s = res.GetResponseStream())
+                    using (var f = File.Create(dest))
+                    {
+                        var buf = new byte[81920];
+                        long total = 0;
+                        int n;
+                        while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                        {
+                            total += n;
+                            if (total > 50L * 1024 * 1024) throw new InvalidOperationException("The download is far too big.");
+                            f.Write(buf, 0, n);
+                        }
+                    }
+                    break;
+                }
+            }
+            var bad = Verify(dest, r);
+            if (bad != null) { try { File.Delete(dest); } catch { } throw new InvalidOperationException("The download didn't check out: " + bad); }
+            return dest;
+        }
+
+        // null when the file looks right: a Windows program, the size and SHA-256 GitHub lists, and it
+        // says the release's version when asked (--version)
+        public static string Verify(string file, Release r)
+        {
+            var bytes = File.ReadAllBytes(file);
+            if (bytes.Length < 2 || bytes[0] != 'M' || bytes[1] != 'Z') return "not a Windows program";
+            if (r.AssetSize > 0 && bytes.Length != r.AssetSize) return "size " + bytes.Length + ", expected " + r.AssetSize;
+            if (!string.IsNullOrEmpty(r.AssetDigest) && r.AssetDigest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+            {
+                using (var sha = SHA256.Create())
+                {
+                    var hex = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+                    if (hex != r.AssetDigest.Substring(7).ToLowerInvariant()) return "SHA-256 doesn't match";
+                }
+            }
+            var said = AskVersion(file);
+            if (said == null) return "it didn't answer --version";
+            if (Versions.Compare(said, r.Version) != 0) return "it says it's " + said + ", the release is " + r.Version;
+            return null;
+        }
+
+        public static string AskVersion(string exe)
+        {
+            var report = Path.Combine(Path.GetTempPath(), "framesmith-companion-version-" + Guid.NewGuid().ToString("N") + ".txt");
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo(exe, "--version --report \"" + report + "\"") { UseShellExecute = false, CreateNoWindow = true };
+                using (var p = System.Diagnostics.Process.Start(psi))
+                {
+                    if (!p.WaitForExit(20000)) { try { p.Kill(); } catch { } return null; }
+                    if (p.ExitCode != 0 || !File.Exists(report)) return null;
+                }
+                return File.ReadAllText(report).Trim();
+            }
+            catch { return null; }
+            finally { try { File.Delete(report); } catch { } }
+        }
+
+        // Swaps the new exe in. The running one can't be deleted but can be renamed, so it becomes .old.
+        public static void Install(string newFile, string exe)
+        {
+            var old = exe + ".old";
+            if (File.Exists(old))
+            {
+                try { File.Delete(old); }
+                catch { old = exe + "." + DateTime.Now.ToString("yyyyMMddHHmmss") + ".old"; }
+            }
+            File.Move(exe, old);
+            try { File.Move(newFile, exe); }
+            catch { File.Move(old, exe); throw; }
+        }
+
+        // Deletes .old copies left by an update (and a half-done .new). Returns how many went.
+        public static int Cleanup(string exe)
+        {
+            int n = 0;
+            var dir = Path.GetDirectoryName(exe);
+            var name = Path.GetFileName(exe);
+            foreach (var f in Directory.GetFiles(dir, name + "*.old").Concat(Directory.GetFiles(dir, name + ".new")))
+            {
+                try { File.Delete(f); n++; } catch { }
+            }
+            return n;
+        }
+    }
+
+    // ------------------------------------------------------------------
     // Settings (a small text file in %APPDATA%\Framesmith Companion)
     // ------------------------------------------------------------------
     public static class Prefs
@@ -572,6 +876,22 @@ namespace Framesmith
       <TextBlock Text='Framesmith Companion' FontSize='22' FontWeight='SemiBold' Foreground='#FFD100'/>
       <TextBlock Text='Writes the addons you export in game, and sends designs you change outside the game back to Framesmith.' Foreground='#8A8F9C' Margin='0,2,0,0'/>
     </StackPanel>
+    <Border x:Name='Banner' DockPanel.Dock='Top' Visibility='Collapsed' Margin='0,0,0,12' Padding='14,10' Background='#FFD100' CornerRadius='5'>
+      <DockPanel>
+        <StackPanel DockPanel.Dock='Right' Orientation='Horizontal' VerticalAlignment='Center'>
+          <StackPanel.Resources>
+            <Style TargetType='Button' BasedOn='{StaticResource {x:Type Button}}'>
+              <Setter Property='Background' Value='#15171C'/><Setter Property='Foreground' Value='#FFD100'/><Setter Property='Padding' Value='12,5'/>
+            </Style>
+          </StackPanel.Resources>
+          <Button x:Name='BannerCF' Content='Open CurseForge'/>
+          <Button x:Name='BannerUpdate' Content='Update the companion'/>
+          <Button x:Name='BannerRestart' Content='Restart now'/>
+          <Button x:Name='BannerHide' Content='Later' Margin='0'/>
+        </StackPanel>
+        <TextBlock x:Name='BannerText' Foreground='#15171C' FontWeight='SemiBold' TextWrapping='Wrap' VerticalAlignment='Center' Margin='0,0,12,0'/>
+      </DockPanel>
+    </Border>
     <Border DockPanel.Dock='Bottom' Margin='0,12,0,0' Padding='10,6' Background='#1D2027' CornerRadius='4'>
       <TextBlock x:Name='Status' Foreground='#B8BCC6' TextTrimming='CharacterEllipsis'/>
     </Border>
@@ -632,6 +952,37 @@ namespace Framesmith
           </ListView>
         </DockPanel>
       </TabItem>
+      <TabItem x:Name='AboutTab' Header='About'>
+        <ScrollViewer VerticalScrollBarVisibility='Auto'>
+          <StackPanel MaxWidth='720' HorizontalAlignment='Left'>
+            <Border Background='#1D2027' BorderBrush='#2E323C' BorderThickness='1' CornerRadius='5' Padding='16,12'>
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width='190'/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                <TextBlock Text='Framesmith Companion' Foreground='#8A8F9C' Margin='0,3'/>
+                <TextBlock x:Name='VerCompanion' Grid.Column='1' Margin='0,3'/>
+                <TextBlock Grid.Row='1' Text='Framesmith addon (installed)' Foreground='#8A8F9C' Margin='0,3'/>
+                <TextBlock x:Name='VerAddon' Grid.Row='1' Grid.Column='1' Margin='0,3'/>
+                <TextBlock Grid.Row='2' Text='Newest release' Foreground='#8A8F9C' Margin='0,3'/>
+                <TextBlock x:Name='VerLatest' Grid.Row='2' Grid.Column='1' Margin='0,3' TextWrapping='Wrap'/>
+                <TextBlock Grid.Row='3' Text='Last checked' Foreground='#8A8F9C' Margin='0,3'/>
+                <TextBlock x:Name='VerChecked' Grid.Row='3' Grid.Column='1' Margin='0,3'/>
+              </Grid>
+            </Border>
+            <WrapPanel Margin='0,12,0,0'>
+              <Button x:Name='CheckNow' Content='Check now' Style='{StaticResource Main}' Margin='0,0,8,8'/>
+              <Button x:Name='UpdateNow' Content='Update the companion' Margin='0,0,8,8'/>
+              <Button x:Name='OpenCF' Content='Framesmith on CurseForge' Margin='0,0,8,8'/>
+              <Button x:Name='OpenGH' Content='Releases on GitHub' Margin='0,0,8,8'/>
+            </WrapPanel>
+            <CheckBox x:Name='CheckUpdatesBox' Content='Check for updates (when it starts, then every 6 hours)' Margin='0,6,0,0'/>
+            <CheckBox x:Name='SelfUpdateBox' Content='Update the companion by itself' Margin='0,8,0,0'/>
+            <TextBlock Foreground='#8A8F9C' TextWrapping='Wrap' Margin='0,10,0,0'
+              Text='Checking asks GitHub for the newest Framesmith release. Nothing about you or your PC is sent. The addon updates through CurseForge (or your addon app); the companion can replace itself: the new copy is downloaded from GitHub, checked, and used the next time it starts (straight away from the tray).'/>
+            <TextBlock Foreground='#5E6370' Margin='0,14,0,0' Text='Framesmith by generalwrex. MIT license.'/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
     </TabControl>
   </DockPanel>
 </Window>";
@@ -669,11 +1020,21 @@ namespace Framesmith
         readonly HashSet<string> autoWritten = new HashSet<string>();
         System.Windows.Forms.NotifyIcon tray;
         bool quitting;
+        // updates
+        Release latest;
+        string latestWhy, readyVersion;
+        DateTime lastCheck;
+        bool checking, updating;
+        DispatcherTimer checkTimer;
+        CheckBox checkUpdatesBox, selfUpdateBox;
 
         T Find<T>(string name) where T : class { return win.FindName(name) as T; }
 
-        public void Run()
+        public void Run(string[] args)
         {
+            bool startHidden = args.Contains("--tray");
+            int u = Array.IndexOf(args, "--updated");
+            string updatedFrom = u >= 0 && u + 1 < args.Length ? args[u + 1] : null;
             var app = new Application();
             app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             app.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(Ui.Styles));
@@ -723,6 +1084,8 @@ namespace Framesmith
             WatchSaved();
             WatchDesigns();
             MakeTray();
+            SetupUpdates();
+            if (updatedFrom != null) Say("Updated the companion from " + updatedFrom + " to " + Build.Version + ".");
 
             win.Closing += (s, e) =>
             {
@@ -734,8 +1097,195 @@ namespace Framesmith
                 }
             };
             win.Closed += (s, e) => Quit();
-            win.Show();
+            var shot = Environment.GetEnvironmentVariable("FRAMESMITH_SHOT");
+            if (!string.IsNullOrEmpty(shot)) Shot(shot, Environment.GetEnvironmentVariable("FRAMESMITH_SHOT_TAB"));
+            else if (!startHidden) win.Show();
             app.Run();
+        }
+
+        // tests: FRAMESMITH_SHOT = a .png path. The window opens off-screen without taking focus, is
+        // drawn into that picture once the update check has run, and the companion quits.
+        void Shot(string png, string tab)
+        {
+            if (tray != null) tray.Visible = false;
+            win.ShowActivated = false;
+            win.ShowInTaskbar = false;
+            win.WindowStartupLocation = WindowStartupLocation.Manual;
+            win.Left = -20000; win.Top = -20000;
+            if (!string.IsNullOrEmpty(tab))
+                foreach (var t in FindAll<TabItem>(win)) if ((t.Header as string) == tab) t.IsSelected = true;
+            win.Show();
+            Later("shot", 4000, () =>
+            {
+                var root = (FrameworkElement)win.Content;
+                var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(win);
+                var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(win.ActualWidth * dpi.DpiScaleX), (int)(win.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
+                var dv = new System.Windows.Media.DrawingVisual();
+                using (var dc = dv.RenderOpen())
+                {
+                    dc.DrawRectangle(win.Background, null, new Rect(0, 0, win.ActualWidth, win.ActualHeight));
+                    dc.DrawRectangle(new System.Windows.Media.VisualBrush(root), null, new Rect(root.TranslatePoint(new Point(0, 0), win), new Size(root.ActualWidth, root.ActualHeight)));
+                }
+                rtb.Render(dv);
+                var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+                using (var f = File.Create(png)) enc.Save(f);
+                quitting = true;
+                win.Close();
+            });
+        }
+
+        static IEnumerable<T> FindAll<T>(DependencyObject o) where T : DependencyObject
+        {
+            foreach (var c in LogicalTreeHelper.GetChildren(o).OfType<DependencyObject>())
+            {
+                if (c is T) yield return (T)c;
+                foreach (var d in FindAll<T>(c)) yield return d;
+            }
+        }
+
+        // ---------------- Updates ----------------
+        void SetupUpdates()
+        {
+            checkUpdatesBox = Find<CheckBox>("CheckUpdatesBox");
+            selfUpdateBox = Find<CheckBox>("SelfUpdateBox");
+            checkUpdatesBox.IsChecked = Prefs.On("checkUpdates", true);
+            checkUpdatesBox.Checked += (s, e) => { Prefs.Set("checkUpdates", true); CheckUpdates(false); };
+            checkUpdatesBox.Unchecked += (s, e) => Prefs.Set("checkUpdates", false);
+            selfUpdateBox.IsChecked = Prefs.On("selfUpdate", true);
+            selfUpdateBox.Checked += (s, e) => { Prefs.Set("selfUpdate", true); MaybeSelfUpdate(); };
+            selfUpdateBox.Unchecked += (s, e) => Prefs.Set("selfUpdate", false);
+            Find<Button>("CheckNow").Click += (s, e) => CheckUpdates(true);
+            Find<Button>("UpdateNow").Click += (s, e) => UpdateCompanion(false);
+            Find<Button>("OpenCF").Click += (s, e) => OpenUrl(Updates.CurseForge);
+            Find<Button>("OpenGH").Click += (s, e) => OpenUrl(latest != null && !string.IsNullOrEmpty(latest.Page) ? latest.Page : Updates.GitHubPage);
+            Find<Button>("BannerCF").Click += (s, e) => OpenUrl(Updates.CurseForge);
+            Find<Button>("BannerUpdate").Click += (s, e) => UpdateCompanion(false);
+            Find<Button>("BannerRestart").Click += (s, e) => Restart(false);
+            Find<Button>("BannerHide").Click += (s, e) => { if (latest != null) Prefs.Set("bannerHidden", latest.Tag); RefreshUpdates(); };
+            addOnsBox.LostFocus += (s, e) => RefreshUpdates();
+
+            // leftovers from the last update (the old copy may still be closing: try again in a bit)
+            try { Updates.Cleanup(Updates.ExePath); } catch { }
+            Later("cleanup", 8000, () => { try { Updates.Cleanup(Updates.ExePath); } catch { } });
+
+            RefreshUpdates();
+            Later("firstCheck", 2500, () => CheckUpdates(false));
+            checkTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
+            checkTimer.Tick += (s, e) => CheckUpdates(false);
+            checkTimer.Start();
+        }
+
+        static void OpenUrl(string url)
+        {
+            if (url.StartsWith("https://")) try { System.Diagnostics.Process.Start(url); } catch { }
+        }
+
+        bool AddonNewer()
+        {
+            var have = Updates.AddonVersion(addOnsBox.Text);
+            return latest != null && have != null && Versions.Compare(latest.Version, have) > 0;
+        }
+
+        bool CompanionNewer() { return latest != null && Versions.Compare(latest.Version, Build.Version) > 0; }
+
+        void CheckUpdates(bool manual)
+        {
+            if (checking) return;
+            if (!manual && checkUpdatesBox.IsChecked != true) return;
+            checking = true;
+            if (manual) Say("Checking GitHub for a newer Framesmith...");
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                string why;
+                var r = Updates.Fetch(out why);
+                win.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    checking = false;
+                    lastCheck = DateTime.Now;
+                    latestWhy = why;
+                    if (r != null) latest = r;
+                    RefreshUpdates();
+                    if (manual)
+                    {
+                        if (r == null) Say(why);
+                        else if (!CompanionNewer() && !AddonNewer()) Say("You're up to date (newest is " + r.Version + ").");
+                        else Say("Framesmith " + r.Version + " is out.");
+                    }
+                    MaybeSelfUpdate();
+                }));
+            });
+        }
+
+        void MaybeSelfUpdate()
+        {
+            if (selfUpdateBox.IsChecked == true && CompanionNewer() && latest.HasCompanion && readyVersion != latest.Version) UpdateCompanion(true);
+        }
+
+        void UpdateCompanion(bool auto)
+        {
+            if (updating) return;
+            if (readyVersion != null && latest != null && readyVersion == latest.Version) { Restart(false); return; }
+            if (latest == null || !CompanionNewer()) { if (!auto) Say("The companion is up to date."); return; }
+            if (!latest.HasCompanion) { if (!auto) { Say("That release has no companion download: opening GitHub."); OpenUrl(Updates.GitHubPage); } return; }
+            updating = true;
+            var r = latest;
+            var exe = Updates.ExePath;
+            Say("Downloading companion " + r.Version + " from GitHub...");
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                string err = null;
+                try { Updates.Install(Updates.Download(r, exe), exe); }
+                catch (UnauthorizedAccessException) { err = "Can't write next to the companion (" + Path.GetDirectoryName(exe) + "). Get it from GitHub instead."; }
+                catch (Exception ex) { err = "Couldn't update the companion: " + ex.Message; }
+                win.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    updating = false;
+                    if (err != null) { Say(err); RefreshUpdates(); return; }
+                    readyVersion = r.Version;
+                    if (!win.IsVisible) { Restart(true); return; }
+                    Say("Companion " + r.Version + " is ready. It starts the next time you open the companion, or Restart now.");
+                    RefreshUpdates();
+                }));
+            });
+        }
+
+        void Restart(bool hidden)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(Updates.ExePath, "--updated " + Build.Version + (hidden ? " --tray" : ""));
+                quitting = true;
+                win.Close();
+            }
+            catch (Exception ex) { Say("Couldn't restart: " + ex.Message); }
+        }
+
+        void RefreshUpdates()
+        {
+            var have = Updates.AddonVersion(addOnsBox.Text);
+            Find<TextBlock>("VerCompanion").Text = Build.Version + (readyVersion != null ? "   (" + readyVersion + " ready: restart to use it)" : "");
+            Find<TextBlock>("VerAddon").Text = have ?? "not found in the AddOns folder";
+            Find<TextBlock>("VerLatest").Text = latest != null
+                ? latest.Version + (latest.Published != null && latest.Published.Length >= 10 ? "   (" + latest.Published.Substring(0, 10) + ")" : "") + (latest.HasCompanion ? "" : "   (no companion download)")
+                : (latestWhy ?? (checking ? "checking..." : "not checked yet"));
+            Find<TextBlock>("VerChecked").Text = lastCheck == DateTime.MinValue ? "never" : lastCheck.ToString("yyyy-MM-dd HH:mm") + (latest != null && latestWhy != null ? "   (" + latestWhy + ")" : "");
+            Find<Button>("UpdateNow").Content = readyVersion != null ? "Restart with " + readyVersion : "Update the companion";
+            Find<Button>("UpdateNow").IsEnabled = readyVersion != null || (CompanionNewer() && !updating);
+
+            bool addon = AddonNewer(), companion = CompanionNewer() && readyVersion == null, ready = readyVersion != null;
+            var parts = new List<string>();
+            if (addon) parts.Add("Framesmith " + latest.Version + " is out (you have " + have + ").");
+            if (ready) parts.Add("Companion " + readyVersion + " is downloaded and ready.");
+            else if (companion) parts.Add(updating ? "Updating the companion to " + latest.Version + "..." : "Companion " + latest.Version + " is out (this is " + Build.Version + ").");
+            bool hidden = latest != null && Prefs.Get("bannerHidden", "") == latest.Tag && !ready;
+            var banner = Find<Border>("Banner");
+            banner.Visibility = parts.Count > 0 && !hidden ? Visibility.Visible : Visibility.Collapsed;
+            Find<TextBlock>("BannerText").Text = string.Join("  ", parts.ToArray());
+            Find<Button>("BannerCF").Visibility = addon ? Visibility.Visible : Visibility.Collapsed;
+            Find<Button>("BannerUpdate").Visibility = companion && !updating ? Visibility.Visible : Visibility.Collapsed;
+            Find<Button>("BannerRestart").Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+            if (tray != null && parts.Count > 0) tray.Text = "Framesmith Companion: update available";
         }
 
         void MakeTray()
@@ -968,9 +1518,15 @@ namespace Framesmith
         [STAThread]
         public static int Main(string[] args)
         {
-            if (args.Length > 0 && args[0].StartsWith("--")) return Cli(args);
-            new Companion().Run();
+            if (args.Length > 0 && args[0].StartsWith("--") && args[0] != "--updated" && args[0] != "--tray") return Cli(args);
+            new Companion().Run(args);
             return 0;
+        }
+
+        static string Opt(string[] args, string name)
+        {
+            int i = Array.IndexOf(args, name);
+            return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         }
 
         static int Cli(string[] args)
@@ -998,6 +1554,62 @@ namespace Framesmith
                 else if (args[0] == "--send")
                 {
                     report.AppendLine(Inbox.Send(args[1], args[2]));
+                }
+                else if (args[0] == "--version")
+                {
+                    report.AppendLine(Build.Version);
+                }
+                else if (args[0] == "--compare")
+                {
+                    report.AppendLine(Versions.Compare(args[1], args[2]).ToString(CultureInfo.InvariantCulture));
+                }
+                else if (args[0] == "--url-ok")
+                {
+                    Uri u;
+                    report.AppendLine("asset " + (Updates.AssetUrlOk(args[1]) ? "ok" : "no"));
+                    report.AppendLine("host " + (Uri.TryCreate(args[1], UriKind.Absolute, out u) && Updates.HostOk(u) ? "ok" : "no"));
+                }
+                else if (args[0] == "--release" || args[0] == "--check")
+                {
+                    Release r;
+                    if (args[0] == "--release") r = Updates.Parse(Text.Read(args[1]));
+                    else
+                    {
+                        string why;
+                        r = Updates.Fetch(out why);
+                        if (r == null) { report.AppendLine("none " + why); r = null; }
+                    }
+                    if (r != null)
+                    {
+                        var addon = Opt(args, "--addon");
+                        var mine = Opt(args, "--companion") ?? Build.Version;
+                        report.AppendLine("tag " + r.Tag);
+                        report.AppendLine("version " + r.Version);
+                        report.AppendLine("page " + r.Page);
+                        report.AppendLine("asset " + (r.HasCompanion ? r.AssetName + " " + r.AssetSize + " " + r.AssetUrl : "none"));
+                        report.AppendLine("asset-url-ok " + (r.HasCompanion && Updates.AssetUrlOk(r.AssetUrl) ? "yes" : "no"));
+                        report.AppendLine("digest " + (r.AssetDigest ?? "none"));
+                        report.AppendLine("companion-newer " + (Versions.Compare(r.Version, mine) > 0 ? "yes" : "no"));
+                        if (addon != null) report.AppendLine("addon-newer " + (Versions.Compare(r.Version, addon) > 0 ? "yes" : "no"));
+                    }
+                }
+                else if (args[0] == "--verify")
+                {
+                    var bad = Updates.Verify(args[1], Updates.Parse(Text.Read(args[2])));
+                    report.AppendLine(bad == null ? "verified" : "rejected " + bad);
+                }
+                else if (args[0] == "--install")
+                {
+                    var target = Opt(args, "--target") ?? Updates.ExePath;
+                    var said = Updates.AskVersion(args[1]);
+                    if (said == null) throw new InvalidOperationException(args[1] + " didn't answer --version");
+                    report.AppendLine("new copy says " + said);
+                    Updates.Install(args[1], target);
+                    report.AppendLine("installed into " + target + " (old copy " + target + ".old)");
+                }
+                else if (args[0] == "--cleanup")
+                {
+                    report.AppendLine("removed " + Updates.Cleanup(Opt(args, "--target") ?? Updates.ExePath));
                 }
                 else throw new ArgumentException("Unknown option " + args[0]);
             }
