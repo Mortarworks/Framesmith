@@ -38,10 +38,10 @@ function TopWindow(w, strata)
   w:HookScript("OnShow", function(self) if self.Raise then self:Raise() end end)
 end
 
-function TipOn(frame, title, text, extra)
+function TipOn(frame, title, text, extra, anchor)
   frame:HookScript("OnEnter", function(self)
     if menu and menu:IsShown() then return end -- a menu is open: its own rows say enough
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetOwner(self, anchor or "ANCHOR_TOP")
     GameTooltip:AddLine(type(title) == "function" and title() or title)
     local t = type(text) == "function" and text() or text
     if t and t ~= "" then GameTooltip:AddLine(t, 1, 1, 1, true) end
@@ -376,6 +376,11 @@ function Panel(name, opts)
     f.grip = grip
   end
   if opts.key then panels[opts.key] = f end
+  -- the look applies to everything in it each time it opens (parts made later too)
+  f:HookScript("OnShow", function(self)
+    SkinPanel(self)
+    Safely("theme controls", SkinControls, self, ThemePalette().square)
+  end)
   PlacePanel(f)
   f:Hide()
   return f

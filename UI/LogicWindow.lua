@@ -144,6 +144,13 @@ local function Pin(parent, kind)
   return p
 end
 
+-- A box and its parts (title, value line, pins) on one level above the canvas
+function RaiseBox(w, f, level)
+  local base = (w.canvas:GetFrameLevel() or 1) + level
+  f:SetFrameLevel(base)
+  for _, c in ipairs({ f:GetChildren() }) do if c.SetFrameLevel then c:SetFrameLevel(base + 1) end end
+end
+
 local function MakeBox(w)
   local f = CreateFrame("Frame", nil, w.canvas, BackdropTemplateMixin and "BackdropTemplate" or nil)
   f:SetSize(BOX_W, 64)
@@ -179,6 +186,9 @@ local function MakeBox(w)
   f.pins = {}
   f.head:SetScript("OnMouseDown", function(self, mouse)
     if mouse ~= "LeftButton" or not f.box then return end
+    -- the box you grab comes to the front
+    w.topLevel = (w.topLevel or 400) + 3
+    RaiseBox(w, f, w.topLevel)
     local x, y = Cursor(w)
     dragging = { id = f.box.id, sx = x, sy = y, x = f.box.x, y = f.box.y }
     Mark()
@@ -202,7 +212,7 @@ local function MakeBox(w)
   end)
   f.value:SetScript("OnClick", function(self) if f.box then EditValues(f.box, self) end end)
   f.pinIn:SetScript("OnClick", function(self, mouse) if mouse == "RightButton" and f.box then LogicUnlink(f.box.id, "in") end end)
-  TipOn(f.pinIn, "In", "Drag a cable from another box's out pin to here. Right-click: cut.")
+  TipOn(f.pinIn, "In", "Drag a cable from another box's out pin to here. Right-click: cut.", nil, "ANCHOR_BOTTOMLEFT")
   return f
 end
 
@@ -230,7 +240,7 @@ local function OutPin(w, f, i, name)
     end)
     p:SetScript("OnClick", function(self, mouse) if mouse == "RightButton" and f.box then LogicUnlink(f.box.id, self.name) end end)
     TipOn(p, function() return p.name == "out" and "Out" or (p.name == "yes" and "Yes" or "No") end,
-      "Drag from here to another box's in pin. Right-click: cut.")
+      "Drag from here to another box's in pin. Right-click: cut.", nil, "ANCHOR_BOTTOMRIGHT")
     f.pins[i] = p
   end
   p.name = name
@@ -250,7 +260,11 @@ function RefreshLogic()
   for id, box in pairs(g.boxes) do
     live[id] = true
     local f = boxFrames[id]
-    if not f then f = table.remove(boxPool) or MakeBox(w); boxFrames[id] = f end
+    if not f then
+      f = table.remove(boxPool) or MakeBox(w)
+      boxFrames[id] = f
+      RaiseBox(w, f, 2 + (id % 120) * 3) -- newer boxes on top
+    end
     f.box = box
     local k = LOGIC_KINDS[box.kind]
     f:ClearAllPoints()
@@ -292,6 +306,33 @@ function RefreshLogic()
   w.empty:SetShown(n == 0)
 end
 
+-- Where a new box goes: right of the newest box (a chain reads left to right), next row when the
+-- view runs out; the first one at the top left of what you're looking at. Never on another box.
+function NextBoxSpot(w)
+  local g = Graph()
+  local panX, panY = g.panX or 0, g.panY or 0
+  local cw, ch = w.canvas:GetWidth() or 700, w.canvas:GetHeight() or 400
+  local newest
+  for _, b in pairs(g.boxes) do if not newest or b.id > newest.id then newest = b end end
+  local x, y = 24 - panX, -24 - panY
+  if newest then
+    x, y = newest.x + BOX_W + 40, newest.y
+    if x + BOX_W + panX > cw - 10 then x, y = 24 - panX, newest.y - 100 end
+  end
+  local function Clear(px, py)
+    for _, b in pairs(g.boxes) do
+      if px < b.x + BOX_W + 10 and px + BOX_W + 10 > b.x and py > b.y - 80 and py - 80 < b.y then return false end
+    end
+    return true
+  end
+  for _ = 1, 60 do
+    if Clear(x, y) then break end
+    y = y - 90
+    if y + panY < -(ch - 60) then y = -24 - panY; x = x + BOX_W + 40 end
+  end
+  return Round(x), Round(y)
+end
+
 local function Build()
   local w = Panel("FramesmithLogic", { title = "Logic", w = 920, h = 560, key = "logic", resizable = true, minW = 640, minH = 380, maxW = 1800, maxH = 1200, strata = TOOL_STRATA })
   w.solid = true
@@ -315,12 +356,8 @@ local function Build()
       lastGroup = k.group
     end
     local b = SmallButton(list, k.label, 140, function()
-      -- in the middle of what you're looking at, stepped so they don't stack
-      local g = Graph()
-      local n = 0
-      for _ in pairs(g.boxes) do n = n + 1 end
-      local cw, ch = w.canvas:GetWidth() or 600, w.canvas:GetHeight() or 400
-      LogicAddBox(key, -(g.panX or 0) + cw / 2 - BOX_W / 2 + (n % 6) * 20, -(g.panY or 0) - ch / 2 + 40 - (n % 6) * 20)
+      local x, y2 = NextBoxSpot(w)
+      LogicAddBox(key, x, y2)
     end, k.label, k.tip, 20)
     b:SetPoint("TOPLEFT", 0, -y)
     w.addRows[key] = b
