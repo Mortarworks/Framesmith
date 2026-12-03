@@ -232,7 +232,7 @@ Define({
     f.closeArt = f:CreateTexture(nil, "ARTWORK")
     f.closeArt:SetAllPoints()
     f:SetScript("OnClick", function(self)
-      if TestMode() and self.fsNode then RunAction(self.fsNode, self) end
+      if TestMode() and self.fsNode then RunAction(self.fsNode, self); LogicFire("click", self.fsNode.id) end
     end)
     Tip(f)
     return f
@@ -352,7 +352,10 @@ Define({
     f.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     f.label:SetPoint("LEFT", f, "RIGHT", 2, 0)
     f:SetScript("OnClick", function(self)
-      if TestMode() then TestSay((self.fsNode and P(self.fsNode, "text") or "checkbox") .. ": " .. (self:GetChecked() and "on" or "off")) end
+      if TestMode() then
+        TestSay((self.fsNode and P(self.fsNode, "text") or "checkbox") .. ": " .. (self:GetChecked() and "on" or "off"))
+        if self.fsNode then LogicFire("click", self.fsNode.id); LogicFire("changed", self.fsNode.id) end
+      end
     end)
     Tip(f)
     return f
@@ -389,7 +392,7 @@ Define({
     local f = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
     f:SetAutoFocus(false)
     f:SetScript("OnEnterPressed", function(self)
-      if TestMode() then TestSay("typed: " .. (self:GetText() or "")) end
+      if TestMode() then TestSay("typed: " .. (self:GetText() or "")); if self.fsNode then LogicFire("changed", self.fsNode.id) end end
       self:ClearFocus()
     end)
     f:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
@@ -547,7 +550,9 @@ Define({
       self.valueText:SetText(Round(value))
       if TestMode() then self.tested = value end
     end)
-    f:SetScript("OnMouseUp", function(self) if TestMode() and self.tested then TestSay("slider: " .. Round(self.tested)) end end)
+    f:SetScript("OnMouseUp", function(self)
+      if TestMode() and self.tested then TestSay("slider: " .. Round(self.tested)); if self.fsNode then LogicFire("changed", self.fsNode.id) end end
+    end)
     return f
   end,
   apply = function(f, node)
@@ -611,6 +616,7 @@ Define({
       self.picked = i
       self.value:SetText(list[i] or "")
       TestSay("picked " .. tostring(list[i]))
+      LogicFire("changed", self.fsNode.id)
     end)
     Tip(f)
     return f
@@ -786,11 +792,15 @@ function RunAction(node, f)
   elseif action == "close window" then
     local win = WindowOf(node)
     local wf = win and WidgetOf(win.id)
-    if wf then TestSay("closed " .. (win.name or "window")); wf:Hide() end
+    if wf then TestSay("closed " .. (win.name or "window")); wf:Hide(); LogicFire("hidden", win.id) end
   elseif action == "toggle next" then
     local nextNode = NextSibling(node)
     local nf = nextNode and WidgetOf(nextNode.id)
-    if nf then nf:SetShown(not nf:IsShown()); TestSay((nf:IsShown() and "showed " or "hid ") .. (nextNode.name or "it")) end
+    if nf then
+      nf:SetShown(not nf:IsShown())
+      TestSay((nf:IsShown() and "showed " or "hid ") .. (nextNode.name or "it"))
+      LogicFire(nf:IsShown() and "shown" or "hidden", nextNode.id)
+    end
   end
 end
 
@@ -838,6 +848,7 @@ local function MakeDropdown(parent, choices, picked, onPick)
       box:SetChoice(i)
       list:Hide()
       if onPick then onPick(choice, i) end
+      if box.OnPick then box.OnPick(choice, i) end
     end)
   end
   box:SetScript("OnClick", function() list:SetShown(not list:IsShown()) end)

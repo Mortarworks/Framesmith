@@ -297,6 +297,7 @@ DEFAULT_SPOTS = {
   settings = { "CENTER", "CENTER", 0, 0 },
   code = { "CENTER", "CENTER", 0, 20 },
   toc = { "CENTER", "CENTER", 0, 30 },
+  logic = { "CENTER", "CENTER", 0, 0 },
 }
 panels = {}
 

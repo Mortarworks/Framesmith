@@ -91,7 +91,11 @@ local function Build()
   b.import = Add(SmallButton(b, "Import", 64, function() ShowImport() end, "Import",
     "Paste exported code or a design string: it opens as a new project."), 64, 2)
   b.code = Add(SmallButton(b, "Code", 56, function() ToggleCode() end, "Code",
-    "A Lua editor: colors, line numbers, a compile check and lint while you type, and Run."), 56, 10)
+    "A Lua editor: colors, line numbers, a compile check and lint while you type, and Run."), 56, 2)
+  b.logic = Add(SmallButton(b, "Logic", 56, function() ToggleLogic() end, "Logic",
+    "Make it do things without code: boxes and cables (When clicked, then Show, Set text, If ticked...). Test mode runs it; Export writes it as Lua."), 56, 2)
+  b.toc = Add(SmallButton(b, ".toc", 48, function() ToggleToc() end, ".toc",
+    "The exported addon's .toc: title, saved data, icon, category, dependencies, with ready-made toc templates."), 48, 10)
   b.panels = Add(SmallButton(b, "Panels", 64, function(self) PanelsMenu(self) end, "Panels",
     "Show or hide Add, Elements and Properties, or put them back where they started."), 64, 2)
   b.settings = Add(SmallButton(b, "Settings", 70, function() OpenOptions() end, "Settings", "Everything Framesmith can do differently."), 70, 2)
@@ -143,7 +147,7 @@ end
 function HideTools()
   if bar then bar:Hide() end
   for _, key in ipairs(TOOL_PANELS) do if panels[key] then panels[key]:Hide() end end
-  for _, key in ipairs({ "projects", "export", "icons" }) do if panels[key] then panels[key]:Hide() end end
+  for _, key in ipairs({ "projects", "export", "icons", "logic", "toc", "code" }) do if panels[key] then panels[key]:Hide() end end
 end
 
 ns.stamps = ns.stamps or {}

@@ -41,6 +41,10 @@ TOUR_STEPS = {
     text = "Your design as clean Lua for your addon, as a whole starter addon, or as a string to share. Import reads any of them back." },
   { title = "Code", target = Bar("code"),
     text = "A Lua editor right in the game: colors, line numbers, and it checks your code as you type (nothing runs until you click Run). Export can open its code here." },
+  { title = "Logic", target = Bar("logic"),
+    text = "Make it do things without code: a When box (a button clicked...) cabled to Do boxes (show, hide, set text, play a sound...). Test mode runs it, Export writes it as Lua." },
+  { title = ".toc", target = Bar("toc"),
+    text = "Your addon's .toc: title, saved data, icon, category and more, all filled in for you. Ready-made toc templates too." },
   { title = "Settings", target = Bar("settings"),
     text = "Simple or Advanced, Classic or Modern, and a switch for everything. /fsm help lists the commands." },
 }

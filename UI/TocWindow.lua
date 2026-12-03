@@ -126,7 +126,12 @@ local function Build()
           ShowMenu(owner, items)
         end
         if f.kind == "text" or f.kind == "texture" then r.field:Set(v or "") end
-        if f.kind == "texture" then r.icon.icon:SetTexture(v ~= "" and (tonumber(v) or v) or nil) end
+        if f.kind == "texture" then
+          -- none picked: a faded question mark (an empty texture draws white)
+          local empty = v == nil or v == ""
+          r.icon.icon:SetTexture(empty and "Interface\\Icons\\INV_Misc_QuestionMark" or (tonumber(v) or v))
+          r.icon.icon:SetAlpha(empty and 0.3 or 1)
+        end
         if f.kind == "choice" then r.choice:SetText((v == nil or v == "") and "(none)" or v) end
         if f.kind == "bool" then r.toggle.text:SetText(v and "|cff40ff40on|r" or "|cff808080off|r") end
         r:ClearAllPoints()

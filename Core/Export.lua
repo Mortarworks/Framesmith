@@ -180,6 +180,19 @@ function ExportLua(p, opts)
       body:Emit(n)
     end
     body:FlushAfter()
+    -- the logic window's boxes and cables, as hooks on the elements
+    local logic, slashes = LogicLines(body, p)
+    if #logic > 0 or #slashes > 0 then body:Blank() end
+    for _, l in ipairs(logic) do body:Line(l) end
+    for i, sc in ipairs(slashes) do
+      local key = ("FS_" .. TitleName(p.name, "Design") .. "_" .. (sc.command:gsub("[^%w]", ""))):upper()
+      local cmd = sc.command:sub(1, 1) == "/" and sc.command or ("/" .. sc.command)
+      body:Line("-- Logic: slash command " .. cmd)
+      body:Line("SLASH_" .. key .. "1 = " .. Quote(cmd:lower()))
+      body:Line("SlashCmdList[" .. Quote(key) .. "] = function(msg)")
+      for _, b in ipairs(sc.body) do body:Line(b) end
+      body:Line("end")
+    end
   end)
   project = saved
   if not ok then error(err, 0) end

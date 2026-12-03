@@ -60,6 +60,7 @@ function EnterTestMode()
   if ApplyTheme then Safely("theme", ApplyTheme) end
   b:Show()
   Changed("test")
+  LogicFire("load")
 end
 
 function ExitTestMode()
