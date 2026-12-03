@@ -17,6 +17,9 @@ By Natop (generalwrex). MIT license.
 - **Test mode:** the handles and panels step aside and your design works for real. Escape brings everything back exactly as you designed it.
 - **Export:** clean, commented Lua (one `Create...()` function, or plain lines), a whole starter addon (`.toc` + `.lua` with a slash command), or a one-line design string to share. Text with quotes or new lines is always escaped right.
 - **Import:** paste exported code (the design sits in a comment at the bottom) or a design string. It's read as plain table text; nothing in it ever runs.
+- **Code window** (`/fsm code`): a Lua editor with colors and line numbers. It compiles your code as you type (nothing runs) and lints it: globals you set by accident, names the game doesn't have, unused locals, frames never placed. **Run** runs it on purpose and shows the error line.
+- **New projects start with a frame,** and starting Framesmith asks whether to open your last project.
+- **Exported addons keep their design in `Design.lua`** (not loaded by the game), so you can keep working on it later.
 - **Classic and Modern looks,** Simple and Advanced modes, a first-open setup and a tour.
 
 ## Commands
@@ -30,7 +33,9 @@ The game can't write files, so there's a small Windows program for that:
 1. In game, Export > **Save for the Windows companion**, then `/reload` (the game writes saved data then).
 2. Run `companion\bin\Framesmith Companion.exe`. It finds the game and your saved data by itself, lists what you saved, and **Write to AddOns** makes the addon folder. Old files are kept in a backup folder first.
 
-It's built with Windows' own C# compiler (`companion\build.ps1`), nothing to install. It reads the saved data as plain text and never runs it.
+It also **watches** your exported addons: edit one's `Design.lua` outside the game and it asks whether to send it to Framesmith. After `/reload`, Framesmith asks what to do with it (update the project, open it as a new one, look at it first, or ignore it).
+
+It's built with Windows' own C# compiler and WPF (`companion\build.ps1`), nothing to install. It reads the saved data and designs as plain text and never runs them.
 
 ## Talking to other players
 
