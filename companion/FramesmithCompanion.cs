@@ -1,23 +1,34 @@
 // Framesmith by generalwrex. Created 2026-12-02.
 // Read the LICENSE file before using any of this code.
-// Framesmith Companion: reads Framesmith's saved data (WTF\Account\...\SavedVariables\Framesmith.lua)
-// and writes the addons you saved there with "Save for the Windows companion" into Interface\AddOns.
-// The saved data is read as plain table text: nothing in it runs. Built with Windows' own C#
-// compiler (build.ps1), no downloads.
+// Framesmith Companion (WPF): the Windows side of Framesmith.
+//  * Exports: reads Framesmith's saved data (WTF\Account\...\SavedVariables\Framesmith.lua) and
+//    writes the addons you saved there ("Save for the Windows companion") into Interface\AddOns.
+//  * Watching: watches your exported addons' Design.lua. When one changes (you edited it outside
+//    the game), it asks in a corner pop-up and sends it to Framesmith's Inbox.lua; the game reads
+//    that at the next /reload and Framesmith asks what to do with it.
+// Saved data and designs are read as plain table text: nothing in them runs. Built with Windows'
+// own C# compiler (build.ps1), no downloads.
 //
 // Command line (for scripts and tests):
 //   FramesmithCompanion.exe --list <Framesmith.lua> --report <out.txt>
-//   FramesmithCompanion.exe --write <Framesmith.lua> <AddOns folder> <export folder name> --report <out.txt>
+//   FramesmithCompanion.exe --write <Framesmith.lua> <AddOns folder> <export folder> --report <out.txt>
+//   FramesmithCompanion.exe --send <AddOns folder> <addon folder> --report <out.txt>
 
 using System;
 using System.Collections.Generic;
-using System.Drawing;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Windows.Forms;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace Framesmith
@@ -92,7 +103,7 @@ namespace Framesmith
             if (!m.Success) throw new FormatException("Bad number at " + p);
             p += m.Length;
             string t = m.Value;
-            if (t.Contains("0x")) return (double)Convert.ToInt64(t.Replace("0x", ""), 16) * (t.StartsWith("-") ? -1 : 1);
+            if (t.Contains("0x")) return (double)Convert.ToInt64(t.Replace("-", "").Replace("0x", ""), 16) * (t.StartsWith("-") ? -1 : 1);
             return double.Parse(t, CultureInfo.InvariantCulture);
         }
 
@@ -132,12 +143,7 @@ namespace Framesmith
                         break;
                 }
             }
-            // Lua strings are bytes: WoW writes UTF-8, so turn the bytes back into text
-            var raw = sb.ToString();
-            var bytes = new byte[raw.Length];
-            bool ascii = true;
-            for (int i = 0; i < raw.Length; i++) { if (raw[i] > 255) { ascii = false; break; } bytes[i] = (byte)raw[i]; }
-            return ascii ? Encoding.UTF8.GetString(bytes) : raw;
+            return sb.ToString();
         }
 
         Dictionary<object, object> Table()
@@ -177,11 +183,51 @@ namespace Framesmith
         }
     }
 
+    public static class Text
+    {
+        public static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
+
+        // Files are read as UTF-8 (what the game writes); the Lua reader works on the characters.
+        public static string Read(string path) { return File.ReadAllText(path, Utf8); }
+
+        // A Lua string literal (quotes, backslashes, new lines and control characters escaped)
+        public static string Quote(string v)
+        {
+            var sb = new StringBuilder("\"");
+            foreach (char c in v)
+            {
+                if (c == '\\') sb.Append("\\\\");
+                else if (c == '"') sb.Append("\\\"");
+                else if (c == '\n') sb.Append("\\n");
+                else if (c == '\r') sb.Append("\\r");
+                else if (c == '\t') sb.Append("\\t");
+                else if (c < 32) sb.Append("\\" + ((int)c).ToString("000"));
+                else sb.Append(c);
+            }
+            return sb.Append('"').ToString();
+        }
+
+        public static string Hash(string v)
+        {
+            using (var md5 = MD5.Create())
+                return BitConverter.ToString(md5.ComputeHash(Utf8.GetBytes(v))).Replace("-", "");
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Exports saved in game
+    // ------------------------------------------------------------------
     public class Export
     {
-        public string Folder, Kind, Project, Version;
-        public DateTime At;
+        public string Folder { get; set; }
+        public string Kind { get; set; }
+        public string Project { get; set; }
+        public string Version { get; set; }
+        public DateTime At { get; set; }
         public SortedDictionary<string, string> Files = new SortedDictionary<string, string>();
+        public string What { get { return Kind == "addon" ? "Whole addon" : ".lua file"; } }
+        public string Saved { get { return At == DateTime.MinValue ? "" : At.ToString("yyyy-MM-dd HH:mm"); } }
+        public string FileList { get { return string.Join(", ", Files.Keys.ToArray()); } }
     }
 
     public static class Exports
@@ -192,7 +238,7 @@ namespace Framesmith
         public static List<Export> Read(string svPath)
         {
             var list = new List<Export>();
-            var top = LuaReader.ReadFile(File.ReadAllText(svPath, Encoding.UTF8));
+            var top = LuaReader.ReadFile(Text.Read(svPath));
             object dbObj;
             if (!top.TryGetValue("FramesmithDB", out dbObj)) return list;
             var db = dbObj as Dictionary<object, object>;
@@ -239,7 +285,7 @@ namespace Framesmith
             foreach (var f in files)
             {
                 if (!(f.EndsWith(".lua", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".toc", StringComparison.OrdinalIgnoreCase))) return false;
-                if (!File.ReadAllText(f).Contains("Made with Framesmith")) return false;
+                if (!Text.Read(f).Contains("Made with Framesmith") && !Text.Read(f).Contains("Framesmith design")) return false;
             }
             return true;
         }
@@ -259,9 +305,69 @@ namespace Framesmith
                 foreach (var f in Directory.GetFiles(dir)) File.Copy(f, Path.Combine(backup, Path.GetFileName(f)), true);
             }
             Directory.CreateDirectory(dir);
-            var utf8 = new UTF8Encoding(false);
-            foreach (var f in e.Files) File.WriteAllText(Path.Combine(dir, f.Key), f.Value.Replace("\r\n", "\n").Replace("\n", "\r\n"), utf8);
+            foreach (var f in e.Files) File.WriteAllText(Path.Combine(dir, f.Key), f.Value.Replace("\r\n", "\n").Replace("\n", "\r\n"), Text.Utf8);
             return "Wrote " + e.Files.Count + " file(s) to " + dir + (backup != null ? " (old files kept in " + backup + ")" : "");
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Sending changed designs to Framesmith (its Inbox.lua, read by the game at load)
+    // ------------------------------------------------------------------
+    public static class Inbox
+    {
+        public class Entry { public string Folder, File, Text; public long At; }
+
+        public static bool IsDesign(string text) { return text.Contains("Framesmith design") || text.Contains("format = \"Framesmith\""); }
+
+        public static string PathFor(string addOns) { return System.IO.Path.Combine(addOns, "Framesmith", "Inbox.lua"); }
+
+        // Entries already in the inbox (the companion keeps one per addon: the newest)
+        public static List<Entry> Load(string addOns)
+        {
+            var list = new List<Entry>();
+            var path = PathFor(addOns);
+            if (!System.IO.File.Exists(path)) return list;
+            try
+            {
+                var top = LuaReader.ReadFile(Text.Read(path));
+                object o;
+                if (!top.TryGetValue("FramesmithInbox", out o)) return list;
+                var t = o as Dictionary<object, object>;
+                if (t == null) return list;
+                foreach (var kv in t.OrderBy(k => k.Key is double ? (double)k.Key : 0))
+                {
+                    var e = kv.Value as Dictionary<object, object>;
+                    if (e == null) continue;
+                    object f, fi, tx, at;
+                    e.TryGetValue("folder", out f); e.TryGetValue("file", out fi); e.TryGetValue("text", out tx); e.TryGetValue("at", out at);
+                    if (f is string && tx is string)
+                        list.Add(new Entry { Folder = (string)f, File = fi as string ?? "Design.lua", Text = (string)tx, At = at is double ? (long)(double)at : 0 });
+                }
+            }
+            catch { }
+            return list;
+        }
+
+        public static string Send(string addOns, string folder)
+        {
+            var design = System.IO.Path.Combine(addOns, folder, "Design.lua");
+            if (!System.IO.File.Exists(design)) throw new InvalidOperationException(folder + " has no Design.lua");
+            var text = Text.Read(design);
+            if (!IsDesign(text)) throw new InvalidOperationException(folder + "\\Design.lua isn't a Framesmith design");
+            if (!Directory.Exists(System.IO.Path.Combine(addOns, "Framesmith"))) throw new InvalidOperationException("Framesmith isn't in that AddOns folder");
+            var list = Load(addOns).Where(e => e.Folder != folder).ToList();
+            list.Add(new Entry { Folder = folder, File = "Design.lua", Text = text, At = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds });
+            var sb = new StringBuilder();
+            sb.Append("-- Framesmith by generalwrex. Created 2026-12-02.\n");
+            sb.Append("-- Read the LICENSE file before using any of this code.\n");
+            sb.Append("-- Written by Framesmith Companion: designs you changed outside the game. Framesmith asks about\n");
+            sb.Append("-- each one after /reload. The designs are text here; Framesmith reads them, nothing in them runs.\n");
+            sb.Append("FramesmithInbox = {\n");
+            foreach (var e in list)
+                sb.Append("  { folder = " + Text.Quote(e.Folder) + ", file = " + Text.Quote(e.File) + ", at = " + e.At + ",\n    text = " + Text.Quote(e.Text) + " },\n");
+            sb.Append("}\n");
+            System.IO.File.WriteAllText(PathFor(addOns), sb.ToString(), Text.Utf8);
+            return "Sent " + folder + " to Framesmith. /reload in game to load it in.";
         }
     }
 
@@ -270,10 +376,8 @@ namespace Framesmith
     // ------------------------------------------------------------------
     public static class Game
     {
-        // The Forever folder (the one with Interface and WTF), or null
         public static string FindRoot()
         {
-            // the exe inside an addon: ...\_forever_\Interface\AddOns\Framesmith\companion\bin
             var dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
             for (var d = dir; d != null; d = d.Parent)
                 if (Directory.Exists(Path.Combine(d.FullName, "WTF")) && Directory.Exists(Path.Combine(d.FullName, "Interface"))) return d.FullName;
@@ -307,7 +411,6 @@ namespace Framesmith
             return null;
         }
 
-        // Every account's Framesmith.lua, newest first
         public static List<string> SavedFiles(string root)
         {
             var list = new List<string>();
@@ -324,171 +427,539 @@ namespace Framesmith
     }
 
     // ------------------------------------------------------------------
-    // The window
+    // Settings (a small text file in %APPDATA%\Framesmith Companion)
     // ------------------------------------------------------------------
-    public class MainForm : Form
+    public static class Prefs
     {
-        readonly TextBox savedBox = new TextBox(), addOnsBox = new TextBox();
-        readonly ListView list = new ListView();
-        readonly Label status = new Label();
-        readonly CheckBox auto = new CheckBox();
-        FileSystemWatcher watcher;
-        List<Export> exports = new List<Export>();
-        readonly HashSet<string> autoWritten = new HashSet<string>();
+        static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Framesmith Companion");
+        static readonly string FilePath = Path.Combine(Dir, "settings.txt");
+        static Dictionary<string, string> values;
 
-        public MainForm()
+        static Dictionary<string, string> All()
         {
-            Text = "Framesmith Companion";
-            Width = 820; Height = 520;
-            MinimumSize = new Size(640, 360);
-            Font = new Font("Segoe UI", 9f);
-            BackColor = Color.FromArgb(24, 26, 32);
-            ForeColor = Color.FromArgb(230, 230, 235);
+            if (values != null) return values;
+            values = new Dictionary<string, string>();
+            try
+            {
+                if (File.Exists(FilePath))
+                    foreach (var line in File.ReadAllLines(FilePath))
+                    {
+                        int i = line.IndexOf('=');
+                        if (i > 0) values[line.Substring(0, i)] = line.Substring(i + 1);
+                    }
+            }
+            catch { }
+            return values;
+        }
 
-            var intro = new Label { Left = 12, Top = 10, Width = 780, Height = 34, ForeColor = Color.FromArgb(255, 209, 0),
-                Text = "In game, Export > \"Save for the Windows companion\", then /reload or log out (the game writes saved data then).\nPick one below and Write it into your AddOns folder." };
-            Controls.Add(intro);
-            AddRow("Saved data", savedBox, 52, BrowseSaved);
-            AddRow("AddOns folder", addOnsBox, 82, BrowseAddOns);
+        public static string Get(string k, string d) { string v; return All().TryGetValue(k, out v) ? v : d; }
+        public static bool On(string k, bool d) { return Get(k, d ? "1" : "0") == "1"; }
+        public static void Set(string k, string v)
+        {
+            All()[k] = v;
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                File.WriteAllLines(FilePath, values.Select(kv => kv.Key + "=" + kv.Value).ToArray());
+            }
+            catch { }
+        }
+        public static void Set(string k, bool v) { Set(k, v ? "1" : "0"); }
+        public static HashSet<string> Set(string k) { return new HashSet<string>(Get(k, "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)); }
+        public static void SetSet(string k, HashSet<string> s) { Set(k, string.Join(";", s.ToArray())); }
+    }
 
-            list.Left = 12; list.Top = 116; list.Width = 780; list.Height = 290;
-            list.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
-            list.View = View.Details; list.FullRowSelect = true; list.MultiSelect = false; list.HideSelection = false;
-            list.BackColor = Color.FromArgb(16, 17, 22); list.ForeColor = ForeColor;
-            list.Columns.Add("Folder", 170); list.Columns.Add("Project", 200); list.Columns.Add("What", 90);
-            list.Columns.Add("Saved", 140); list.Columns.Add("Files", 160);
-            list.DoubleClick += (s, e) => WriteSelected();
-            Controls.Add(list);
+    // A watched addon (a row on the Watching tab)
+    public class Watched : INotifyPropertyChanged
+    {
+        string changed = "", sent = "";
+        bool always;
+        public string Folder { get; set; }
+        public string Changed { get { return changed; } set { changed = value; Notify("Changed"); } }
+        public string Sent { get { return sent; } set { sent = value; Notify("Sent"); } }
+        public bool Always { get { return always; } set { always = value; Notify("Always"); Notify("AlwaysText"); } }
+        public string AlwaysText { get { return always ? "Always send" : "Ask"; } }
+        public event PropertyChangedEventHandler PropertyChanged;
+        void Notify(string p) { var h = PropertyChanged; if (h != null) h(this, new PropertyChangedEventArgs(p)); }
+    }
 
-            int y = 416;
-            var write = Button("Write to AddOns", 12, y, 140, (s, e) => WriteSelected());
-            Button("Save .lua as...", 160, y, 120, (s, e) => SaveAs());
-            Button("Open AddOns folder", 288, y, 140, (s, e) => { if (Directory.Exists(addOnsBox.Text)) System.Diagnostics.Process.Start("explorer.exe", "\"" + addOnsBox.Text + "\""); });
-            Button("Refresh", 436, y, 90, (s, e) => Reload());
-            auto.Left = 540; auto.Top = y + 4; auto.Width = 260; auto.Text = "Write new exports by themselves";
-            auto.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
-            auto.CheckedChanged += (s, e) => { if (auto.Checked) { foreach (var x in exports) autoWritten.Add(Key(x)); } };
-            Controls.Add(auto);
-            status.Left = 12; status.Top = y + 34; status.Width = 780; status.Height = 20;
-            status.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-            Controls.Add(status);
-            AcceptButton = write;
+    // ------------------------------------------------------------------
+    // The window (XAML in code: no build step beyond csc)
+    // ------------------------------------------------------------------
+    public static class Ui
+    {
+        public const string Styles = @"
+<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+  <SolidColorBrush x:Key='Bg' Color='#15171C'/>
+  <SolidColorBrush x:Key='Panel' Color='#1D2027'/>
+  <SolidColorBrush x:Key='Edge' Color='#2E323C'/>
+  <SolidColorBrush x:Key='Gold' Color='#FFD100'/>
+  <SolidColorBrush x:Key='TextBrush' Color='#E6E6EB'/>
+  <SolidColorBrush x:Key='Dim' Color='#8A8F9C'/>
+  <Style TargetType='TextBox'>
+    <Setter Property='Background' Value='#101216'/><Setter Property='Foreground' Value='{StaticResource TextBrush}'/>
+    <Setter Property='BorderBrush' Value='{StaticResource Edge}'/><Setter Property='Padding' Value='6,4'/><Setter Property='CaretBrush' Value='#FFD100'/>
+  </Style>
+  <Style TargetType='Button'>
+    <Setter Property='Foreground' Value='{StaticResource TextBrush}'/><Setter Property='Background' Value='#262A33'/>
+    <Setter Property='Padding' Value='14,6'/><Setter Property='Margin' Value='0,0,8,0'/><Setter Property='Cursor' Value='Hand'/>
+    <Setter Property='Template'><Setter.Value>
+      <ControlTemplate TargetType='Button'>
+        <Border x:Name='b' Background='{TemplateBinding Background}' BorderBrush='#3A3F4B' BorderThickness='1' CornerRadius='4' Padding='{TemplateBinding Padding}'>
+          <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='b' Property='BorderBrush' Value='#FFD100'/><Setter TargetName='b' Property='Background' Value='#30343E'/></Trigger>
+          <Trigger Property='IsPressed' Value='True'><Setter TargetName='b' Property='Background' Value='#1A1C22'/></Trigger>
+          <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.45'/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+  </Style>
+  <Style x:Key='Main' TargetType='Button' BasedOn='{StaticResource {x:Type Button}}'>
+    <Setter Property='Background' Value='#5A4300'/><Setter Property='Foreground' Value='#FFE680'/>
+  </Style>
+  <Style TargetType='CheckBox'><Setter Property='Foreground' Value='{StaticResource TextBrush}'/><Setter Property='VerticalContentAlignment' Value='Center'/></Style>
+  <Style TargetType='ListView'>
+    <Setter Property='Background' Value='#101216'/><Setter Property='Foreground' Value='{StaticResource TextBrush}'/><Setter Property='BorderBrush' Value='{StaticResource Edge}'/>
+  </Style>
+  <Style TargetType='GridViewColumnHeader'>
+    <Setter Property='Background' Value='#1D2027'/><Setter Property='Foreground' Value='#FFD100'/><Setter Property='BorderBrush' Value='#2E323C'/>
+    <Setter Property='Padding' Value='8,5'/><Setter Property='HorizontalContentAlignment' Value='Left'/>
+    <Setter Property='Template'><Setter.Value>
+      <ControlTemplate TargetType='GridViewColumnHeader'>
+        <Border Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='0,0,1,1' Padding='{TemplateBinding Padding}'>
+          <ContentPresenter HorizontalAlignment='Left' TextElement.Foreground='#FFD100'/>
+        </Border>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+  </Style>
+  <Style TargetType='ListViewItem'>
+    <Setter Property='Padding' Value='4,5'/>
+    <Setter Property='Template'><Setter.Value>
+      <ControlTemplate TargetType='ListViewItem'>
+        <Border x:Name='r' Background='Transparent' Padding='{TemplateBinding Padding}' BorderThickness='2,0,0,0' BorderBrush='Transparent'>
+          <GridViewRowPresenter/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='r' Property='Background' Value='#1F232B'/></Trigger>
+          <Trigger Property='IsSelected' Value='True'><Setter TargetName='r' Property='Background' Value='#2A2614'/><Setter TargetName='r' Property='BorderBrush' Value='#FFD100'/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+  </Style>
+  <Style TargetType='TabItem'>
+    <Setter Property='Foreground' Value='#B8BCC6'/>
+    <Setter Property='Template'><Setter.Value>
+      <ControlTemplate TargetType='TabItem'>
+        <Border x:Name='t' Padding='18,8' Margin='0,0,4,0' Background='Transparent' BorderThickness='0,0,0,2' BorderBrush='Transparent'>
+          <ContentPresenter ContentSource='Header'/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property='IsSelected' Value='True'><Setter TargetName='t' Property='BorderBrush' Value='#FFD100'/><Setter Property='Foreground' Value='#FFD100'/></Trigger>
+          <Trigger Property='IsMouseOver' Value='True'><Setter Property='Foreground' Value='#FFFFFF'/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+  </Style>
+</ResourceDictionary>";
+
+        public const string MainXaml = @"
+<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+        Title='Framesmith Companion' Width='940' Height='620' MinWidth='720' MinHeight='460' Background='#15171C' Foreground='#E6E6EB' FontFamily='Segoe UI' FontSize='13'>
+  <DockPanel Margin='18'>
+    <StackPanel DockPanel.Dock='Top' Margin='0,0,0,12'>
+      <TextBlock Text='Framesmith Companion' FontSize='22' FontWeight='SemiBold' Foreground='#FFD100'/>
+      <TextBlock Text='Writes the addons you export in game, and sends designs you change outside the game back to Framesmith.' Foreground='#8A8F9C' Margin='0,2,0,0'/>
+    </StackPanel>
+    <Border DockPanel.Dock='Bottom' Margin='0,12,0,0' Padding='10,6' Background='#1D2027' CornerRadius='4'>
+      <TextBlock x:Name='Status' Foreground='#B8BCC6' TextTrimming='CharacterEllipsis'/>
+    </Border>
+    <TabControl Background='Transparent' BorderThickness='0' Padding='0,10,0,0'>
+      <TabItem Header='Exports'>
+        <DockPanel>
+          <Grid DockPanel.Dock='Top' Margin='0,0,0,10'>
+            <Grid.ColumnDefinitions><ColumnDefinition Width='110'/><ColumnDefinition/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <TextBlock Text='Saved data' VerticalAlignment='Center' Foreground='#8A8F9C'/>
+            <TextBox x:Name='SavedBox' Grid.Column='1' Margin='0,0,8,6'/>
+            <Button x:Name='BrowseSaved' Grid.Column='2' Content='Browse' Margin='0,0,0,6'/>
+            <TextBlock Grid.Row='1' Text='AddOns folder' VerticalAlignment='Center' Foreground='#8A8F9C'/>
+            <TextBox x:Name='AddOnsBox' Grid.Row='1' Grid.Column='1' Margin='0,0,8,0'/>
+            <Button x:Name='BrowseAddOns' Grid.Row='1' Grid.Column='2' Content='Browse' Margin='0'/>
+          </Grid>
+          <TextBlock DockPanel.Dock='Top' Foreground='#8A8F9C' TextWrapping='Wrap' Margin='0,0,0,8'
+            Text='In game: Export, Save for the Windows companion, then /reload (the game writes saved data then). Pick one and Write it into your AddOns folder.'/>
+          <StackPanel DockPanel.Dock='Bottom' Orientation='Horizontal' Margin='0,10,0,0'>
+            <Button x:Name='WriteBtn' Content='Write to AddOns' Style='{StaticResource Main}'/>
+            <Button x:Name='SaveAsBtn' Content='Save .lua as...'/>
+            <Button x:Name='OpenBtn' Content='Open AddOns folder'/>
+            <Button x:Name='RefreshBtn' Content='Refresh'/>
+            <CheckBox x:Name='AutoWrite' Content='Write new exports by themselves' Margin='8,0,0,0'/>
+          </StackPanel>
+          <ListView x:Name='ExportList'>
+            <ListView.View><GridView>
+              <GridViewColumn Header='Folder' Width='170' DisplayMemberBinding='{Binding Folder}'/>
+              <GridViewColumn Header='Project' Width='200' DisplayMemberBinding='{Binding Project}'/>
+              <GridViewColumn Header='What' Width='100' DisplayMemberBinding='{Binding What}'/>
+              <GridViewColumn Header='Saved' Width='140' DisplayMemberBinding='{Binding Saved}'/>
+              <GridViewColumn Header='Files' Width='260' DisplayMemberBinding='{Binding FileList}'/>
+            </GridView></ListView.View>
+          </ListView>
+        </DockPanel>
+      </TabItem>
+      <TabItem Header='Watching'>
+        <DockPanel>
+          <StackPanel DockPanel.Dock='Top' Margin='0,0,0,10'>
+            <CheckBox x:Name='WatchBox' Content='Watch my exported addons for changes (their Design.lua)'/>
+            <CheckBox x:Name='TrayBox' Content='Keep watching from the tray when I close this window' Margin='0,6,0,0'/>
+            <TextBlock Foreground='#8A8F9C' TextWrapping='Wrap' Margin='0,8,0,0'
+              Text='Edit an addon&apos;s Design.lua outside the game and this asks whether to send it to Framesmith. After /reload, Framesmith asks what to do with it: update the project, open it as a new one, look at it first, or ignore it.'/>
+          </StackPanel>
+          <StackPanel DockPanel.Dock='Bottom' Orientation='Horizontal' Margin='0,10,0,0'>
+            <Button x:Name='SendBtn' Content='Send to Framesmith now' Style='{StaticResource Main}'/>
+            <Button x:Name='AlwaysBtn' Content='Always send / Ask'/>
+            <Button x:Name='OpenFileBtn' Content='Open Design.lua'/>
+            <Button x:Name='RescanBtn' Content='Look again'/>
+          </StackPanel>
+          <ListView x:Name='WatchList'>
+            <ListView.View><GridView>
+              <GridViewColumn Header='Addon' Width='200' DisplayMemberBinding='{Binding Folder}'/>
+              <GridViewColumn Header='Design.lua changed' Width='180' DisplayMemberBinding='{Binding Changed}'/>
+              <GridViewColumn Header='Sent to Framesmith' Width='180' DisplayMemberBinding='{Binding Sent}'/>
+              <GridViewColumn Header='When it changes' Width='140' DisplayMemberBinding='{Binding AlwaysText}'/>
+            </GridView></ListView.View>
+          </ListView>
+        </DockPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>";
+
+        public const string ToastXaml = @"
+<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+        Width='420' SizeToContent='Height' WindowStyle='None' AllowsTransparency='True' Background='Transparent'
+        Topmost='True' ShowInTaskbar='False' ResizeMode='NoResize' FontFamily='Segoe UI' FontSize='13'>
+  <Border Background='#1D2027' BorderBrush='#FFD100' BorderThickness='1' CornerRadius='6' Padding='16' Margin='8'>
+    <StackPanel>
+      <TextBlock Text='Framesmith Companion' Foreground='#FFD100' FontWeight='SemiBold'/>
+      <TextBlock x:Name='Msg' Foreground='#E6E6EB' TextWrapping='Wrap' Margin='0,6,0,12'/>
+      <WrapPanel>
+        <Button x:Name='Send' Content='Send to Framesmith' Style='{StaticResource Main}' Margin='0,0,8,8'/>
+        <Button x:Name='Always' Content='Always for this addon' Margin='0,0,8,8'/>
+        <Button x:Name='Look' Content='Open the file' Margin='0,0,8,8'/>
+        <Button x:Name='Ignore' Content='Ignore' Margin='0,0,8,8'/>
+      </WrapPanel>
+    </StackPanel>
+  </Border>
+</Window>";
+    }
+
+    public class Companion
+    {
+        Window win;
+        TextBlock status;
+        TextBox savedBox, addOnsBox;
+        ListView exportList, watchList;
+        CheckBox autoWrite, watchBox, trayBox;
+        readonly ObservableCollection<Watched> watched = new ObservableCollection<Watched>();
+        FileSystemWatcher savedWatcher, designWatcher;
+        readonly Dictionary<string, DispatcherTimer> pending = new Dictionary<string, DispatcherTimer>();
+        readonly Dictionary<string, string> lastHash = new Dictionary<string, string>();
+        readonly HashSet<string> autoWritten = new HashSet<string>();
+        System.Windows.Forms.NotifyIcon tray;
+        bool quitting;
+
+        T Find<T>(string name) where T : class { return win.FindName(name) as T; }
+
+        public void Run()
+        {
+            var app = new Application();
+            app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            app.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(Ui.Styles));
+            win = (Window)XamlReader.Parse(Ui.MainXaml);
+            status = Find<TextBlock>("Status");
+            savedBox = Find<TextBox>("SavedBox");
+            addOnsBox = Find<TextBox>("AddOnsBox");
+            exportList = Find<ListView>("ExportList");
+            watchList = Find<ListView>("WatchList");
+            autoWrite = Find<CheckBox>("AutoWrite");
+            watchBox = Find<CheckBox>("WatchBox");
+            trayBox = Find<CheckBox>("TrayBox");
+            watchList.ItemsSource = watched;
+
+            Find<Button>("BrowseSaved").Click += (s, e) => BrowseSaved();
+            Find<Button>("BrowseAddOns").Click += (s, e) => BrowseAddOns();
+            Find<Button>("WriteBtn").Click += (s, e) => WriteSelected();
+            Find<Button>("SaveAsBtn").Click += (s, e) => SaveAs();
+            Find<Button>("OpenBtn").Click += (s, e) => { if (Directory.Exists(addOnsBox.Text)) System.Diagnostics.Process.Start("explorer.exe", "\"" + addOnsBox.Text + "\""); };
+            Find<Button>("RefreshBtn").Click += (s, e) => ReloadExports();
+            Find<Button>("SendBtn").Click += (s, e) => { var w = watchList.SelectedItem as Watched; if (w != null) SendDesign(w.Folder); };
+            Find<Button>("AlwaysBtn").Click += (s, e) => { var w = watchList.SelectedItem as Watched; if (w != null) SetAlways(w.Folder, !w.Always); };
+            Find<Button>("OpenFileBtn").Click += (s, e) => { var w = watchList.SelectedItem as Watched; if (w != null) OpenDesign(w.Folder); };
+            Find<Button>("RescanBtn").Click += (s, e) => ScanDesigns();
+            exportList.MouseDoubleClick += (s, e) => WriteSelected();
+            savedBox.LostFocus += (s, e) => { Prefs.Set("saved", savedBox.Text); ReloadExports(); WatchSaved(); };
+            addOnsBox.LostFocus += (s, e) => { Prefs.Set("addons", addOnsBox.Text); ScanDesigns(); WatchDesigns(); };
+            autoWrite.IsChecked = Prefs.On("autoWrite", false);
+            autoWrite.Checked += (s, e) => { Prefs.Set("autoWrite", true); foreach (Export x in exportList.Items) autoWritten.Add(x.Folder + "|" + x.At.Ticks); };
+            autoWrite.Unchecked += (s, e) => Prefs.Set("autoWrite", false);
+            watchBox.IsChecked = Prefs.On("watch", true);
+            watchBox.Checked += (s, e) => { Prefs.Set("watch", true); WatchDesigns(); };
+            watchBox.Unchecked += (s, e) => { Prefs.Set("watch", false); WatchDesigns(); };
+            trayBox.IsChecked = Prefs.On("tray", true);
+            trayBox.Checked += (s, e) => Prefs.Set("tray", true);
+            trayBox.Unchecked += (s, e) => Prefs.Set("tray", false);
 
             var root = Game.FindRoot();
             var saved = Game.SavedFiles(root);
-            savedBox.Text = saved.Count > 0 ? saved[0] : "";
-            addOnsBox.Text = root != null ? Path.Combine(root, "Interface", "AddOns") : "";
-            if (root == null) status.Text = "Couldn't find World of Warcraft Forever: pick the files with the ... buttons.";
-            else if (saved.Count == 0) status.Text = "No Framesmith saved data yet: save an export in game and /reload.";
-            Reload();
-            Watch();
-        }
+            savedBox.Text = Prefs.Get("saved", saved.Count > 0 ? saved[0] : "");
+            if (!File.Exists(savedBox.Text) && saved.Count > 0) savedBox.Text = saved[0];
+            addOnsBox.Text = Prefs.Get("addons", root != null ? Path.Combine(root, "Interface", "AddOns") : "");
+            if (!Directory.Exists(addOnsBox.Text) && root != null) addOnsBox.Text = Path.Combine(root, "Interface", "AddOns");
+            if (root == null) Say("Couldn't find World of Warcraft Forever: pick the files with Browse.");
+            ReloadExports();
+            ScanDesigns();
+            WatchSaved();
+            WatchDesigns();
+            MakeTray();
 
-        static string Key(Export e) { return e.Folder + "|" + e.At.Ticks; }
-
-        void AddRow(string label, TextBox box, int top, EventHandler browse)
-        {
-            Controls.Add(new Label { Left = 12, Top = top + 3, Width = 100, Text = label });
-            box.Left = 116; box.Top = top; box.Width = 630;
-            box.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            box.BackColor = Color.FromArgb(16, 17, 22); box.ForeColor = ForeColor;
-            box.Leave += (s, e) => { Reload(); Watch(); };
-            Controls.Add(box);
-            var b = new Button { Left = 752, Top = top - 1, Width = 40, Height = 24, Text = "...", FlatStyle = FlatStyle.Flat };
-            b.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            b.Click += browse;
-            Controls.Add(b);
-        }
-
-        Button Button(string text, int x, int y, int w, EventHandler click)
-        {
-            var b = new Button { Left = x, Top = y, Width = w, Height = 28, Text = text, FlatStyle = FlatStyle.Flat };
-            b.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
-            b.FlatAppearance.BorderColor = Color.FromArgb(255, 209, 0);
-            b.Click += click;
-            Controls.Add(b);
-            return b;
-        }
-
-        void BrowseSaved(object s, EventArgs e)
-        {
-            using (var d = new OpenFileDialog { Filter = "Framesmith.lua|Framesmith.lua|Lua files|*.lua", Title = "WTF\\Account\\<account>\\SavedVariables\\Framesmith.lua" })
-                if (d.ShowDialog(this) == DialogResult.OK) { savedBox.Text = d.FileName; Reload(); Watch(); }
-        }
-
-        void BrowseAddOns(object s, EventArgs e)
-        {
-            using (var d = new FolderBrowserDialog { Description = "The game's Interface\\AddOns folder" })
-                if (d.ShowDialog(this) == DialogResult.OK) addOnsBox.Text = d.SelectedPath;
-        }
-
-        void Reload()
-        {
-            list.Items.Clear();
-            exports = new List<Export>();
-            if (!File.Exists(savedBox.Text)) return;
-            try { exports = Exports.Read(savedBox.Text); }
-            catch (Exception ex) { status.Text = "Couldn't read the saved data: " + ex.Message; return; }
-            foreach (var x in exports)
+            win.Closing += (s, e) =>
             {
-                var item = new ListViewItem(new[] { x.Folder, x.Project, x.Kind == "addon" ? "Whole addon" : ".lua file",
-                    x.At == DateTime.MinValue ? "" : x.At.ToString("yyyy-MM-dd HH:mm"), string.Join(", ", x.Files.Keys.ToArray()) });
-                item.Tag = x;
-                list.Items.Add(item);
-            }
-            if (list.Items.Count > 0) list.Items[0].Selected = true;
-            status.Text = exports.Count + " export(s) in " + savedBox.Text;
-            if (auto.Checked)
-                foreach (var x in exports)
-                    if (x.Kind == "addon" && autoWritten.Add(Key(x)))
+                if (!quitting && trayBox.IsChecked == true && watchBox.IsChecked == true)
+                {
+                    e.Cancel = true;
+                    win.Hide();
+                    tray.ShowBalloonTip(3000, "Framesmith Companion", "Still watching your designs. Right-click the tray icon to quit.", System.Windows.Forms.ToolTipIcon.Info);
+                }
+            };
+            win.Closed += (s, e) => Quit();
+            win.Show();
+            app.Run();
+        }
+
+        void MakeTray()
+        {
+            tray = new System.Windows.Forms.NotifyIcon();
+            try { tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location); } catch { tray.Icon = System.Drawing.SystemIcons.Application; }
+            tray.Text = "Framesmith Companion";
+            var menu = new System.Windows.Forms.ContextMenu();
+            menu.MenuItems.Add("Open", (s, e) => ShowWindow());
+            menu.MenuItems.Add("Quit", (s, e) => { quitting = true; win.Close(); });
+            tray.ContextMenu = menu;
+            tray.DoubleClick += (s, e) => ShowWindow();
+            tray.Visible = true;
+        }
+
+        void ShowWindow() { win.Show(); if (win.WindowState == WindowState.Minimized) win.WindowState = WindowState.Normal; win.Activate(); }
+
+        void Quit()
+        {
+            quitting = true;
+            if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; }
+            Application.Current.Shutdown();
+        }
+
+        void Say(string text) { status.Text = text; }
+
+        void BrowseSaved()
+        {
+            var d = new OpenFileDialog { Filter = "Framesmith.lua|Framesmith.lua|Lua files|*.lua", Title = "WTF\\Account\\<account>\\SavedVariables\\Framesmith.lua" };
+            if (d.ShowDialog(win) == true) { savedBox.Text = d.FileName; Prefs.Set("saved", d.FileName); ReloadExports(); WatchSaved(); }
+        }
+
+        void BrowseAddOns()
+        {
+            using (var d = new System.Windows.Forms.FolderBrowserDialog { Description = "The game's Interface\\AddOns folder" })
+                if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) { addOnsBox.Text = d.SelectedPath; Prefs.Set("addons", d.SelectedPath); ScanDesigns(); WatchDesigns(); }
+        }
+
+        // ---------------- Exports ----------------
+        void ReloadExports()
+        {
+            exportList.ItemsSource = null;
+            if (!File.Exists(savedBox.Text)) { Say("No Framesmith saved data yet: save an export in game and /reload."); return; }
+            List<Export> list;
+            try { list = Exports.Read(savedBox.Text); }
+            catch (Exception ex) { Say("Couldn't read the saved data: " + ex.Message); return; }
+            exportList.ItemsSource = list;
+            if (list.Count > 0) exportList.SelectedIndex = 0;
+            Say(list.Count + " export(s) in " + savedBox.Text);
+            if (autoWrite.IsChecked == true)
+                foreach (var x in list)
+                    if (x.Kind == "addon" && autoWritten.Add(x.Folder + "|" + x.At.Ticks))
                     {
-                        try { status.Text = Exports.Write(x, addOnsBox.Text); }
-                        catch (Exception ex) { status.Text = ex.Message; }
+                        try { Say(WriteExport(x)); } catch (Exception ex) { Say(ex.Message); }
                     }
         }
 
-        void Watch()
+        string WriteExport(Export x)
         {
-            if (watcher != null) { watcher.Dispose(); watcher = null; }
-            if (!File.Exists(savedBox.Text)) return;
-            watcher = new FileSystemWatcher(Path.GetDirectoryName(savedBox.Text), "Framesmith.lua");
-            watcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size;
-            watcher.SynchronizingObject = this;
-            watcher.Changed += (s, e) => { System.Threading.Thread.Sleep(300); Reload(); };
-            watcher.EnableRaisingEvents = true;
+            var r = Exports.Write(x, addOnsBox.Text);
+            string design;
+            if (x.Files.TryGetValue("Design.lua", out design)) lastHash[x.Folder] = Text.Hash(design.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+            ScanDesigns();
+            return r;
         }
 
-        Export Selected()
+        void WatchSaved()
         {
-            return list.SelectedItems.Count > 0 ? list.SelectedItems[0].Tag as Export : null;
+            if (savedWatcher != null) { savedWatcher.Dispose(); savedWatcher = null; }
+            if (!File.Exists(savedBox.Text)) return;
+            savedWatcher = new FileSystemWatcher(Path.GetDirectoryName(savedBox.Text), "Framesmith.lua");
+            savedWatcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size;
+            savedWatcher.Changed += (s, e) => Later("saved", 700, ReloadExports);
+            savedWatcher.EnableRaisingEvents = true;
         }
 
         void WriteSelected()
         {
-            var x = Selected();
+            var x = exportList.SelectedItem as Export;
             if (x == null) return;
-            if (!Directory.Exists(addOnsBox.Text)) { status.Text = "Pick the AddOns folder first."; return; }
+            if (!Directory.Exists(addOnsBox.Text)) { Say("Pick the AddOns folder first."); return; }
             if (x.Kind != "addon") { SaveAs(); return; }
             var dir = Path.Combine(addOnsBox.Text, x.Folder);
             if (!Exports.MadeByFramesmith(dir) &&
-                MessageBox.Show(this, dir + " already has files Framesmith didn't make. Write over them? (The old files are kept in a backup folder.)",
-                    "Framesmith Companion", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-            try { status.Text = Exports.Write(x, addOnsBox.Text) + ". /reload in game."; }
-            catch (Exception ex) { status.Text = ex.Message; }
+                MessageBox.Show(win, dir + " already has files Framesmith didn't make. Write over them? (The old files are kept in a backup folder.)",
+                    "Framesmith Companion", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            try { Say(WriteExport(x) + ". /reload in game."); }
+            catch (Exception ex) { Say(ex.Message); }
         }
 
         void SaveAs()
         {
-            var x = Selected();
+            var x = exportList.SelectedItem as Export;
             if (x == null) return;
-            var lua = x.Files.Keys.FirstOrDefault(k => k.EndsWith(".lua"));
+            var lua = x.Files.Keys.FirstOrDefault(k => k.EndsWith(".lua") && k != "Design.lua");
             if (lua == null) return;
-            using (var d = new SaveFileDialog { FileName = lua, Filter = "Lua|*.lua" })
-                if (d.ShowDialog(this) == DialogResult.OK)
+            var d = new SaveFileDialog { FileName = lua, Filter = "Lua|*.lua" };
+            if (d.ShowDialog(win) == true)
+            {
+                File.WriteAllText(d.FileName, x.Files[lua].Replace("\r\n", "\n").Replace("\n", "\r\n"), Text.Utf8);
+                Say("Saved " + d.FileName);
+            }
+        }
+
+        // ---------------- Watching ----------------
+        void ScanDesigns()
+        {
+            var always = Prefs.Set("always");
+            var have = new HashSet<string>();
+            if (Directory.Exists(addOnsBox.Text))
+            {
+                foreach (var dir in Directory.GetDirectories(addOnsBox.Text))
                 {
-                    File.WriteAllText(d.FileName, x.Files[lua].Replace("\r\n", "\n").Replace("\n", "\r\n"), new UTF8Encoding(false));
-                    status.Text = "Saved " + d.FileName;
+                    var folder = Path.GetFileName(dir);
+                    if (string.Equals(folder, "Framesmith", StringComparison.OrdinalIgnoreCase)) continue;
+                    var design = Path.Combine(dir, "Design.lua");
+                    if (!File.Exists(design)) continue;
+                    string text;
+                    try { text = Text.Read(design); } catch { continue; }
+                    if (!Inbox.IsDesign(text)) continue;
+                    have.Add(folder);
+                    var w = watched.FirstOrDefault(x => x.Folder == folder);
+                    if (w == null) { w = new Watched { Folder = folder }; watched.Add(w); }
+                    w.Changed = File.GetLastWriteTime(design).ToString("yyyy-MM-dd HH:mm");
+                    w.Always = always.Contains(folder);
+                    if (!lastHash.ContainsKey(folder)) lastHash[folder] = Text.Hash(text);
                 }
+            }
+            foreach (var w in watched.Where(x => !have.Contains(x.Folder)).ToList()) watched.Remove(w);
+            foreach (var e in Inbox.Load(addOnsBox.Text))
+            {
+                var w = watched.FirstOrDefault(x => x.Folder == e.Folder);
+                if (w != null) w.Sent = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(e.At).ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+            }
+        }
+
+        void WatchDesigns()
+        {
+            if (designWatcher != null) { designWatcher.Dispose(); designWatcher = null; }
+            if (watchBox.IsChecked != true || !Directory.Exists(addOnsBox.Text)) { Say(watchBox.IsChecked == true ? "Pick the AddOns folder to watch." : "Not watching."); return; }
+            designWatcher = new FileSystemWatcher(addOnsBox.Text, "Design.lua");
+            designWatcher.IncludeSubdirectories = true;
+            designWatcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName;
+            FileSystemEventHandler h = (s, e) =>
+            {
+                var folder = Path.GetFileName(Path.GetDirectoryName(e.FullPath));
+                if (string.IsNullOrEmpty(folder) || string.Equals(folder, "Framesmith", StringComparison.OrdinalIgnoreCase)) return;
+                if (!string.Equals(Path.GetDirectoryName(Path.GetDirectoryName(e.FullPath)), addOnsBox.Text.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
+                win.Dispatcher.BeginInvoke(new Action(() => Later("design:" + folder, 600, () => DesignChanged(folder))));
+            };
+            designWatcher.Changed += h;
+            designWatcher.Created += h;
+            designWatcher.Renamed += (s, e) => h(s, e);
+            designWatcher.EnableRaisingEvents = true;
+        }
+
+        void Later(string key, int ms, Action fn)
+        {
+            if (!win.Dispatcher.CheckAccess()) { win.Dispatcher.BeginInvoke(new Action(() => Later(key, ms, fn))); return; }
+            DispatcherTimer t;
+            if (pending.TryGetValue(key, out t)) t.Stop();
+            t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+            t.Tick += (s, e) => { ((DispatcherTimer)s).Stop(); pending.Remove(key); try { fn(); } catch (Exception ex) { Say(ex.Message); } };
+            pending[key] = t;
+            t.Start();
+        }
+
+        void DesignChanged(string folder)
+        {
+            var path = Path.Combine(addOnsBox.Text, folder, "Design.lua");
+            if (!File.Exists(path)) return;
+            string text;
+            try { text = Text.Read(path); } catch { return; }
+            if (!Inbox.IsDesign(text)) return;
+            var hash = Text.Hash(text);
+            string old;
+            if (lastHash.TryGetValue(folder, out old) && old == hash) return; // the same (or written by us)
+            lastHash[folder] = hash;
+            ScanDesigns();
+            if (Prefs.Set("always").Contains(folder)) { SendDesign(folder); return; }
+            ShowToast(folder);
+        }
+
+        void SendDesign(string folder)
+        {
+            try
+            {
+                Say(Inbox.Send(addOnsBox.Text, folder));
+                ScanDesigns();
+                if (tray != null && !win.IsVisible) tray.ShowBalloonTip(3000, "Framesmith Companion", "Sent " + folder + ". /reload in game to load it in.", System.Windows.Forms.ToolTipIcon.Info);
+            }
+            catch (Exception ex) { Say(ex.Message); }
+        }
+
+        void SetAlways(string folder, bool on)
+        {
+            var set = Prefs.Set("always");
+            if (on) set.Add(folder); else set.Remove(folder);
+            Prefs.SetSet("always", set);
+            ScanDesigns();
+            Say(on ? folder + ": changes are sent to Framesmith by themselves." : folder + ": asks first when it changes.");
+        }
+
+        void OpenDesign(string folder)
+        {
+            var path = Path.Combine(addOnsBox.Text, folder, "Design.lua");
+            if (File.Exists(path)) System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + path + "\"");
+        }
+
+        void ShowToast(string folder)
+        {
+            var t = (Window)XamlReader.Parse(Ui.ToastXaml);
+            ((TextBlock)t.FindName("Msg")).Text = folder + "'s design changed (Design.lua). Send it to Framesmith? It loads in after /reload, and Framesmith asks what to do with it.";
+            ((Button)t.FindName("Send")).Click += (s, e) => { t.Close(); SendDesign(folder); };
+            ((Button)t.FindName("Always")).Click += (s, e) => { t.Close(); SetAlways(folder, true); SendDesign(folder); };
+            ((Button)t.FindName("Look")).Click += (s, e) => OpenDesign(folder);
+            ((Button)t.FindName("Ignore")).Click += (s, e) => { t.Close(); Say("Ignored the change to " + folder + "."); };
+            t.Loaded += (s, e) =>
+            {
+                var area = SystemParameters.WorkArea;
+                t.Left = area.Right - t.ActualWidth - 12;
+                t.Top = area.Bottom - t.ActualHeight - 12;
+            };
+            t.Show();
         }
     }
 
@@ -498,8 +969,7 @@ namespace Framesmith
         public static int Main(string[] args)
         {
             if (args.Length > 0 && args[0].StartsWith("--")) return Cli(args);
-            Application.EnableVisualStyles();
-            Application.Run(new MainForm());
+            new Companion().Run();
             return 0;
         }
 
@@ -515,7 +985,7 @@ namespace Framesmith
                 {
                     foreach (var x in Exports.Read(args[1]))
                     {
-                        report.AppendLine(x.Folder + "\t" + x.Kind + "\t" + x.Project + "\t" + string.Join(",", x.Files.Keys.ToArray()) + "\t" + (Exports.Check(x) ?? "ok"));
+                        report.AppendLine(x.Folder + "\t" + x.Kind + "\t" + x.Project + "\t" + x.FileList + "\t" + (Exports.Check(x) ?? "ok"));
                         foreach (var f in x.Files) report.AppendLine("  " + f.Key + " " + f.Value.Length + " chars");
                     }
                 }
@@ -524,6 +994,10 @@ namespace Framesmith
                     var x = Exports.Read(args[1]).FirstOrDefault(e => e.Folder == args[3]);
                     if (x == null) throw new InvalidOperationException("No export named " + args[3]);
                     report.AppendLine(Exports.Write(x, args[2]));
+                }
+                else if (args[0] == "--send")
+                {
+                    report.AppendLine(Inbox.Send(args[1], args[2]));
                 }
                 else throw new ArgumentException("Unknown option " + args[0]);
             }
