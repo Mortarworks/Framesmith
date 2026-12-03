@@ -222,7 +222,10 @@ function ExportAddon(p, opts)
   local slash = name:lower():gsub("[^%w]", "")
   local interface = select(4, GetBuildInfo())
   if type(interface) ~= "number" or interface <= 0 then interface = 16001 end
-  local author = (UnitName and UnitName("player")) or "You"
+  -- Forever names have a surname: UnitName gives (first, surname)
+  local first, last = UnitName("player")
+  local author = first or "You"
+  if type(last) == "string" and last ~= "" then author = author .. " " .. last end
   local toc = table.concat({
     "## Interface: " .. interface,
     "## Title: " .. p.name,

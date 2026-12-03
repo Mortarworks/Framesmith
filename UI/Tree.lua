@@ -137,7 +137,7 @@ end
 
 function BuildTree()
   if tree then return tree end
-  local p = Panel("FramesmithTree", { title = "Elements", w = 230, h = 330, key = "tree", resizable = true, minW = 180, minH = 160, maxW = 460, strata = TOOL_STRATA })
+  local p = Panel("FramesmithTree", { title = "Elements", w = 256, h = 330, key = "tree", resizable = true, minW = 256, minH = 160, maxW = 460, strata = TOOL_STRATA })
   p.close:SetScript("OnClick", function() TogglePanel("tree", false) end)
   local scroll, content = ScrollArea(p)
   scroll:SetPoint("TOPLEFT", 8, -28)
@@ -180,7 +180,7 @@ function BuildTree()
   end, "Out", "Out of its frame (right after it).", 20)
   p.outdent:SetPoint("LEFT", p.indent, "RIGHT", 2, 0)
   p.del = SmallButton(p, "Delete", 52, function() DeleteSelected() end, "Delete", "The picked elements and what's inside them. Ctrl+Z brings them back.", 20)
-  p.del:SetPoint("BOTTOMRIGHT", -18, 12)
+  p.del:SetPoint("BOTTOMRIGHT", -20, 12)
   p.Refresh = RefreshTree
   p.OnResized = RefreshTree
   p:HookScript("OnShow", RefreshTree)

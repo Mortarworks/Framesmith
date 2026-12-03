@@ -298,7 +298,8 @@ function PlacePanel(f)
   f:ClearAllPoints()
   if s and s[1] then
     f:SetPoint(s[1], UIParent, s[2], s[3], s[4])
-    if f.fsResizable and s.w and s.h then f:SetSize(s.w, s.h) end
+    -- never smaller than the panel needs (a size saved by an older version could be)
+    if f.fsResizable and s.w and s.h then f:SetSize(math.max(s.w, f.fsMinW or 0), math.max(s.h, f.fsMinH or 0)) end
   else
     f:SetPoint(d[1], UIParent, d[2], d[3], d[4])
   end
@@ -342,6 +343,7 @@ function Panel(name, opts)
   end
   if opts.resizable then
     f.fsResizable = true
+    f.fsMinW, f.fsMinH = opts.minW or opts.w, opts.minH or 120
     f:SetResizable(true)
     if f.SetResizeBounds then f:SetResizeBounds(opts.minW or opts.w, opts.minH or 120, opts.maxW or 900, opts.maxH or 1000) end
     local grip = CreateFrame("Button", nil, f)
