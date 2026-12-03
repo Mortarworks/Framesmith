@@ -8,6 +8,7 @@
 ## Category: Development Tools
 ## X-License: MIT
 ## X-Website: https://github.com/Mortarworks/Framesmith
+## X-Curse-Project-ID: 1849140
 ## IconTexture: Interface\AddOns\Framesmith\Media\Icon2
 ## SavedVariables: FramesmithDB
 
