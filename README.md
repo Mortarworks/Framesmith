@@ -31,11 +31,11 @@ By Natop (generalwrex). MIT license.
 The game can't write files, so there's a small Windows program for that:
 
 1. In game, Export > **Save for the Windows companion**, then `/reload` (the game writes saved data then).
-2. Run `companion\bin\Framesmith Companion.exe`. It finds the game and your saved data by itself, lists what you saved, and **Write to AddOns** makes the addon folder. Old files are kept in a backup folder first.
+2. Run **Framesmith Companion** (download it from [Mortarworks/FramesmithCompanion releases](https://github.com/Mortarworks/FramesmithCompanion/releases)). It finds the game and your saved data by itself, lists what you saved, and **Write to AddOns** makes the addon folder. Old files are kept in a backup folder first.
 
 It also **watches** your exported addons: edit one's `Design.lua` outside the game and it asks whether to send it to Framesmith. After `/reload`, Framesmith asks what to do with it (update the project, open it as a new one, look at it first, or ignore it).
 
-It's built with Windows' own C# compiler and WPF (`companion\build.ps1`), nothing to install. It reads the saved data and designs as plain text and never runs them.
+It's built with Windows' own C# compiler and WPF, so there's nothing to install, and it updates itself. It reads the saved data and designs as plain text and never runs them. Source: [Mortarworks/FramesmithCompanion](https://github.com/Mortarworks/FramesmithCompanion).
 
 ## Talking to other players
 

@@ -1,4 +1,2 @@
 *.bak
-companion/bin/
-companion/obj/
 Inbox.lua

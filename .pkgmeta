@@ -8,7 +8,6 @@ manual-changelog:
 
 ignore:
   - .github
-  - companion
   - README.md
   - CHANGELOG.md
   - CURSEFORGE.md

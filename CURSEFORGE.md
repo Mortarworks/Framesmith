@@ -15,7 +15,7 @@ Build addon windows right on the game screen, click around in them, and copy out
 
 ## Getting the files out
 
-The game can't save files, so either copy the code (Ctrl+A, Ctrl+C in the Export window), or use **Framesmith Companion**, a small Windows program that writes the addon folder for you from Framesmith's saved data.
+The game can't save files, so either copy the code (Ctrl+A, Ctrl+C in the Export window), or use **Framesmith Companion**, a small Windows program that writes the addon folder for you from Framesmith's saved data (and sends designs you change outside the game back in). Get it from github.com/Mortarworks/FramesmithCompanion/releases.
 
 ## Commands
 
