@@ -130,7 +130,8 @@ local function LongLevel(text)
 end
 
 function DesignTable(p)
-  return { format = "Framesmith", version = 1, name = p.name, nextId = p.nextId, roots = CopyDeep(p.roots), nodes = CopyDeep(p.nodes) }
+  return { format = "Framesmith", version = 1, name = p.name, nextId = p.nextId, roots = CopyDeep(p.roots), nodes = CopyDeep(p.nodes),
+    toc = p.toc and CopyDeep(p.toc) or nil, graph = p.graph and CopyDeep(p.graph) or nil }
 end
 
 function DesignText(p)
@@ -224,31 +225,24 @@ end
 -- A whole starter addon: <Name>.toc and <Name>.lua
 ------------------------------------------------------------------------
 function AddonFolderName(p)
-  return TitleName((p or project).name, "MyAddon")
+  return TocValue(p or project, "Folder")
 end
 
+---A whole addon from the design: the .toc (from the toc window's fields), the .lua (the design's
+---code, a slash command, saved data set up) and Design.lua (the design, for Import)
 function ExportAddon(p, opts)
   p = p or project
   opts = opts or {}
   local name = opts.folder or AddonFolderName(p)
-  local slash = name:lower():gsub("[^%w]", "")
-  local interface = select(4, GetBuildInfo())
-  if type(interface) ~= "number" or interface <= 0 then interface = 16001 end
-  -- Forever names have a surname: UnitName gives (first, surname)
-  local first, last = UnitName("player")
-  local author = first or "You"
-  if type(last) == "string" and last ~= "" then author = author .. " " .. last end
-  local toc = table.concat({
-    "## Interface: " .. interface,
-    "## Title: " .. p.name,
-    "## Notes: Made with Framesmith",
-    "## Author: " .. author,
-    "## Version: 1.0.0",
-    "## SavedVariables: " .. name .. "DB",
-    "",
-    name .. ".lua",
-    "",
-  }, "\n")
+  local slashText = TocValue(p, "Slash") or ""
+  local slash = slashText:gsub("[^%w]", ""):lower()
+  if slash == "" then slash = name:lower():gsub("[^%w]", "") end
+  local toc = BuildToc(p)
+  -- saved data the toc names: each one starts as an empty table when the addon loads
+  local saved = {}
+  for _, key in ipairs({ "SavedVariables", "SavedVariablesPerCharacter" }) do
+    for v in tostring(TocValue(p, key) or ""):gmatch("[%a_][%w_]*") do saved[#saved + 1] = v end
+  end
   local fnName = "Create" .. TitleName(p.name, "Design")
   -- the design goes in its own file (Design.lua), not at the bottom of the code
   local code = ExportLua(p, { style = "function", comments = opts.comments, design = false, fnName = fnName, noCall = true })
@@ -275,15 +269,18 @@ function ExportAddon(p, opts)
     "SLASH_" .. slash:upper() .. "1 = \"/" .. slash .. "\"",
     "SlashCmdList[\"" .. slash:upper() .. "\"] = Toggle",
     "",
-    "-- Saved data (" .. name .. "DB in the toc)",
-    "local events = CreateFrame(\"Frame\")",
-    "events:RegisterEvent(\"ADDON_LOADED\")",
-    "events:SetScript(\"OnEvent\", function(_, _, loaded)",
-    "  if loaded ~= ADDON then return end",
-    "  " .. name .. "DB = " .. name .. "DB or {}",
-    "end)",
-    "",
   }, "\n")
+  if #saved > 0 then
+    local more = { "-- Saved data (in the .toc): ready once the addon has loaded",
+      "local events = CreateFrame(\"Frame\")",
+      "events:RegisterEvent(\"ADDON_LOADED\")",
+      "events:SetScript(\"OnEvent\", function(_, _, loaded)",
+      "  if loaded ~= ADDON then return end" }
+    for _, v in ipairs(saved) do more[#more + 1] = "  " .. v .. " = " .. v .. " or {}" end
+    more[#more + 1] = "end)"
+    more[#more + 1] = ""
+    lua = lua .. table.concat(more, "\n")
+  end
   return { folder = name, files = { [name .. ".toc"] = toc, [name .. ".lua"] = lua, ["Design.lua"] = DesignFile(p) }, slash = "/" .. slash }
 end
 

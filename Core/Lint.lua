@@ -364,7 +364,9 @@ function LintCode(code, opts)
       local pat = f.name:gsub("%p", "%%%0")
       -- frames only used for events (RegisterEvent / OnEvent) don't need a spot
       local eventsOnly = code:find(pat .. ":RegisterEvent", 1) or code:find(pat .. ":SetScript%(%s*\"OnEvent\"", 1)
-      if not eventsOnly and not (code:find(pat .. ":SetPoint", 1) or code:find(pat .. ":SetAllPoints", 1)) then
+      -- a function that makes it and gives it back: the caller places it
+      local returned = code:find("return%s+" .. pat .. "%f[^%w_]")
+      if not eventsOnly and not returned and not (code:find(pat .. ":SetPoint", 1) or code:find(pat .. ":SetAllPoints", 1)) then
         Add(f.line, "warning", ("%s is never placed (no SetPoint / SetAllPoints): it won't show"):format(f.name))
       end
     end

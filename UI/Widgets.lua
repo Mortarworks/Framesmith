@@ -10,6 +10,7 @@ setfenv(1, ns.env)
 
 ROW_H = 18
 local BD = BackdropTemplateMixin and "BackdropTemplate" or nil
+local menu
 
 -- Pop-ups over our panels: Escape closes the top one first. Other keys pass through to the game.
 function CloseOnEscape(frame)
@@ -39,6 +40,7 @@ end
 
 function TipOn(frame, title, text, extra)
   frame:HookScript("OnEnter", function(self)
+    if menu and menu:IsShown() then return end -- a menu is open: its own rows say enough
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:AddLine(type(title) == "function" and title() or title)
     local t = type(text) == "function" and text() or text
@@ -182,10 +184,19 @@ end
 -- The right-click menu (also used for dropdown choices)
 -- items: { text, func, disabled, checked, title (a heading), tip }
 ------------------------------------------------------------------------
-local menu
 local function BuildMenu()
   local m = CreateFrame("Frame", "FramesmithMenu", UIParent, BD)
-  m:SetFrameStrata("FULLSCREEN_DIALOG")
+  -- the top layer (our panels are one below), so it never ends up behind a window
+  m:SetFrameStrata("TOOLTIP")
+  m:SetFrameLevel(200)
+  if m.SetToplevel then m:SetToplevel(true) end
+  -- a click anywhere else closes it
+  pcall(m.RegisterEvent, m, "GLOBAL_MOUSE_DOWN")
+  m:SetScript("OnEvent", function(self, event)
+    if event == "GLOBAL_MOUSE_DOWN" and self:IsShown() and not self:IsMouseOver() then
+      C_Timer.After(0, function() if not self:IsMouseOver() then self:Hide() end end)
+    end
+  end)
   m:SetClampedToScreen(true)
   m:EnableMouse(true)
   m.solid = true
@@ -252,6 +263,7 @@ function ShowMenu(owner, items, x, y)
   end
   for i = #items + 1, #m.rows do m.rows[i]:Hide() end
   m:SetSize(math.min(width, 320), #items * 18 + 12)
+  GameTooltip:Hide() -- the button's tooltip would sit on top of the menu
   m:ClearAllPoints()
   if x then
     m:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
@@ -278,12 +290,13 @@ DEFAULT_SPOTS = {
   toolbar = { "TOP", "TOP", 0, -6 },
   palette = { "TOPLEFT", "TOPLEFT", 16, -56 },
   tree = { "BOTTOMLEFT", "BOTTOMLEFT", 16, 80 },
-  inspector = { "TOPRIGHT", "TOPRIGHT", -16, -56 },
+  inspector = { "TOPRIGHT", "TOPRIGHT", -16, -250 }, -- under the minimap
   projects = { "CENTER", "CENTER", 0, 40 },
   export = { "CENTER", "CENTER", 0, 0 },
   icons = { "CENTER", "CENTER", 120, 0 },
   settings = { "CENTER", "CENTER", 0, 0 },
   code = { "CENTER", "CENTER", 0, 20 },
+  toc = { "CENTER", "CENTER", 0, 30 },
 }
 panels = {}
 

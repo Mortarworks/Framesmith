@@ -19,26 +19,81 @@ function AddTargetParent()
   return ParentOf(sel)
 end
 
+---Where a new w x h element goes inside parent (top-left offsets, y negative): the first empty
+---spot going down from the top in grid steps (clear of what's already in it, on the page that's
+---showing, under a window's title bar). A full frame: stepped from the top so it can be seen.
+function FreeSpot(parent, w, h)
+  local cl, cr, ct, cb = ContentRectOf(parent)
+  local g = math.max(4, Settings().gridSize or 16)
+  if not cl then return g, -g end
+  local page = parent.type == "Tabs" and (Prop(parent, "page") or 1) or nil
+  local taken = {}
+  for _, cid in ipairs(parent.children) do
+    local c = Node(cid)
+    if c and not c.fill and (not page or (c.tab or 1) == page) then
+      local l, r, t, b = RectOf(c)
+      if l then taken[#taken + 1] = { l - cl, r - cl, ct - t, ct - b } end -- left, right, top, bottom from the top-left
+    end
+  end
+  local top = parent.type == "Window" and 28 or g
+  local pad = math.max(4, g / 2)
+  local width, height = cr - cl, ct - cb
+  local function Free(x, y)
+    if x + w > width - 2 or y + h > height - 2 then return false end
+    for _, r in ipairs(taken) do
+      if x < r[2] + pad and x + w + pad > r[1] and y < r[4] + pad and y + h + pad > r[3] then return false end
+    end
+    return true
+  end
+  for y = top, height - h, g do
+    for x = g, math.max(g, width - w), g do
+      if Free(x, y) then return x, -y, false end
+    end
+  end
+  local n = #parent.children
+  return g + (n % 6) * g, -(top + (n % 6) * g), true
+end
+
+-- A full frame: the first frame inside it (on the showing page) that has room takes it instead
+local function RoomyParent(parent, w, h, depth)
+  local x, y, full = FreeSpot(parent, w, h)
+  if not full or (depth or 0) > 4 then return parent, x, y end
+  local page = parent.type == "Tabs" and (Prop(parent, "page") or 1) or nil
+  local pl, pr, pt, pb = ContentRectOf(parent)
+  local area = pl and (pr - pl) * (pt - pb) or 0
+  for _, cid in ipairs(parent.children) do
+    local c = Node(cid)
+    local l, r, t, b = RectOf(c)
+    -- only an inner frame that covers most of this one (tabs filling a window, say)
+    local big = l and area > 0 and ((r - l) * (t - b)) >= area * 0.6
+    if c and big and (c.type == "Tabs" or c.type == "ScrollFrame") and (not page or (c.tab or 1) == page) then
+      local p2, x2, y2 = RoomyParent(c, w, h, (depth or 0) + 1)
+      if p2 then
+        local _, _, full2 = FreeSpot(p2, w, h)
+        if not full2 then return p2, x2, y2 end
+      end
+    end
+  end
+  return parent, x, y
+end
+
 function AddElement(typeKey)
   local parent = AddTargetParent()
   local node
   Edit("add " .. typeKey, function()
     local t = TYPES[typeKey]
     if parent then
-      -- a little in from the top-left, stepping down for each one already there
-      local cl, cr, ct, cb = ContentRectOf(parent)
-      local n = #parent.children
-      local g = Settings().gridSize or 16
-      local x = SnapValue(g + (n % 6) * g)
-      local y = -SnapValue(math.max(g, 28) + (n % 6) * g)
-      if cl and (x + t.w > cr - cl) then x = 0 end
-      node = AddNode(typeKey, parent.id, x, y)
+      local into, x, y = RoomyParent(parent, t.w, t.h)
+      node = AddNode(typeKey, into.id, x, y)
+      SnapToGrid(node)
     else
       node = AddNode(typeKey, nil)
       -- several in a row don't land on top of each other
       local n = #project.roots - 1
-      node.anchor.x = (n % 5) * 24
-      node.anchor.y = -(n % 5) * 24
+      local g = Settings().gridSize or 16
+      node.anchor.x = (n % 5) * g * 2
+      node.anchor.y = -(n % 5) * g * 2
+      SnapToGrid(node)
     end
   end)
   if node then Select(node.id) end

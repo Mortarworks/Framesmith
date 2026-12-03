@@ -84,6 +84,15 @@ local function CleanDesign(t)
   end
   for _, id in ipairs(t.roots) do if type(id) == "number" then p.roots[#p.roots + 1] = id end end
   p.nextId = Num(t.nextId, 1)
+  -- the .toc fields (plain values only)
+  if type(t.toc) == "table" then
+    p.toc = {}
+    for k, v in pairs(t.toc) do
+      if type(k) == "string" and TOC_BY_KEY[k] and (type(v) == "string" or type(v) == "number" or type(v) == "boolean") then p.toc[k] = v end
+    end
+  end
+  -- the logic (boxes and cables), checked by the logic editor
+  if type(t.graph) == "table" and CleanGraph then p.graph = CleanGraph(t.graph) end
   -- parents and children must agree; anything orphaned goes on the screen
   local seen = {}
   local function Claim(list, parentId)

@@ -244,13 +244,10 @@ function DragUpdate()
   if drag.kind == "move" then
     local first = drag.nodes[1]
     if not first or first.n.fill then return end
-    -- the first one's top-left snaps to the grid of its parent; the others move the same
-    local pl, _, pt = ContentRectOf(ParentOf(first.n))
+    -- the first one's top-left snaps to the grid lines on screen; the others move the same
     local cx, cy = dx, dy
-    if Settings().snap and pl and first.l then
-      local nl = pl + SnapValue(first.l + dx - pl)
-      local nt = pt - SnapValue(pt - (first.t + dy))
-      cx, cy = nl - first.l, nt - first.t
+    if Settings().snap and first.l then
+      cx, cy = SnapX(first.l + dx) - first.l, SnapY(first.t + dy) - first.t
     end
     for _, s in ipairs(drag.nodes) do
       if not s.n.fill then
@@ -263,10 +260,8 @@ function DragUpdate()
     if not s or not s.l then return end
     local grip = drag.grip
     local l, r, t, b = s.l, s.r, s.t, s.b
-    local pl, _, pt = ContentRectOf(ParentOf(s.n))
-    pl, pt = pl or 0, pt or 0
-    local function SX(v) return pl + SnapValue(v - pl) end
-    local function SY(v) return pt - SnapValue(pt - v) end
+    -- edges snap to the grid lines on screen
+    local SX, SY = SnapX, SnapY
     if grip:find("LEFT") then l = math.min(SX(s.l + dx), r - 4) end
     if grip:find("RIGHT") then r = math.max(SX(s.r + dx), l + 4) end
     if grip:find("TOP") then t = math.max(SY(s.t + dy), b + 4) end
@@ -469,10 +464,23 @@ end
 -- Keyboard shortcuts while designing
 ------------------------------------------------------------------------
 local keys
+-- Shortcuts only while the mouse is over your design or one of our panels: anywhere else the
+-- keys are the game's (arrows turn you, Backspace and Delete don't touch the design)
+function MouseOverDesign()
+  for _, h in pairs(handles) do
+    if h:IsShown() and h:IsMouseOver() then return true end
+  end
+  for _, f in pairs(panels) do
+    if f:IsShown() and f:IsMouseOver() then return true end
+  end
+  return false
+end
+
 local function KeyDown(self, key)
   local function Pass() if not InCombatLockdown() then self:SetPropagateKeyboardInput(true) end end
   local function Eat() if not InCombatLockdown() then self:SetPropagateKeyboardInput(false) end end
   if InCombatLockdown() or not Settings().keys or TestMode() or (GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()) then return Pass() end
+  if not MouseOverDesign() then return Pass() end
   local ctrl, shift = IsControlKeyDown(), IsShiftKeyDown()
   local step = shift and (Settings().gridSize or 16) or 1
   local handled = true

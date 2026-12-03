@@ -78,6 +78,9 @@ local function BuildExport()
     ShowCode(text)
   end, "Open in code window", "This code in the code window: edit it with colors and a live check, run it, or import its design back.")
   p.toCode:SetPoint("BOTTOMRIGHT", -24, 12)
+  p.editToc = SmallButton(p, "Edit the .toc", 110, function() ShowToc() end, "Edit the .toc",
+    "Every field of the addon's .toc (title, saved data, icon, category, dependencies...), with ready-made toc templates.")
+  p.editToc:SetPoint("BOTTOMRIGHT", -24, 12)
   p.saved = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   p.saved:SetPoint("LEFT", p.companion, "RIGHT", 8, 0)
   p.saved:SetWidth(100)
@@ -110,6 +113,8 @@ local function BuildExport()
     local e = db.exports and db.exports[folder]
     p.saved:SetText(e and ("Saved " .. date("%H:%M", e.at or 0) .. " (" .. e.kind .. ")") or "")
     p.companion:SetShown(p.which ~= "string")
+    p.editToc:SetShown(p.which == "toc")
+    p.toCode:SetShown(p.which ~= "toc")
   end
   p:HookScript("OnShow", p.Refresh)
   OnChanged(function(what) if what ~= "drag" and what ~= "select" then p.Refresh() end end)

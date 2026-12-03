@@ -399,7 +399,7 @@ function RefreshInspector(what)
       local rs = Row("Strata", "choice", nil, nil, function(owner)
         ChoiceMenu(owner, STRATA, n.strata, function(s) Edit("strata", function() n.strata = s end) end)
       end)
-      rs.refresh = function() rs.choice:SetText(n.strata or "(its frame's)") end
+      rs.refresh = function() rs.choice:SetText(n.strata or (n.parent and "(its frame's)" or "MEDIUM")) end
       rs.refresh()
       local rl = Row("Level", "number", nil, function(text) ChangeField(n, "level", tonumber(text)) end)
       rl.refresh = function() rl.field:Set(n.level or "") end

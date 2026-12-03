@@ -65,6 +65,7 @@ function CreateProject(name, from, noStarter)
   if not from and not noStarter and Settings().startFrame ~= false then
     local f = AddNode("Frame", nil)
     f.name = UniqueName("mainFrame")
+    SnapToGrid(f)
     Select(f.id)
   end
   return name
@@ -138,7 +139,8 @@ function Changed(what)
 end
 
 local function Snapshot()
-  return { nodes = CopyDeep(project.nodes), roots = CopyDeep(project.roots), nextId = project.nextId }
+  return { nodes = CopyDeep(project.nodes), roots = CopyDeep(project.roots), nextId = project.nextId,
+    toc = CopyDeep(project.toc), graph = CopyDeep(project.graph) }
 end
 -- Back to a snapshot. Node tables that exist in both stay the same tables (filled in again), so
 -- anything holding one (a panel, a drag) still points at the real thing.
@@ -156,6 +158,7 @@ local function Restore(s)
     nodes[id] = n
   end
   project.nodes, project.roots, project.nextId = nodes, CopyDeep(s.roots), s.nextId
+  project.toc, project.graph = CopyDeep(s.toc), CopyDeep(s.graph)
   for id in pairs(selection) do if not project.nodes[id] then selection[id] = nil end end
   local order = {}
   for _, id in ipairs(selOrder) do if selection[id] then order[#order + 1] = id end end
@@ -441,6 +444,17 @@ function SnapValue(v)
   if not Settings().snap then return Round(v) end
   local g = Settings().gridSize or 16
   return math.floor(v / g + 0.5) * g
+end
+
+-- The grid lines on screen start at the screen's left edge and its top edge
+function SnapX(x) return SnapValue(x) end
+function SnapY(y) local _, h = ScreenSize() return h - SnapValue(h - y) end
+
+---Move node so its top-left corner sits on the nearest grid crossing (snap on)
+function SnapToGrid(node)
+  if not (node and Settings().snap) or node.fill then return end
+  local l, r, t, b = RectOf(node)
+  if l then PlaceAt(node, SnapX(l), SnapY(t)) end
 end
 
 ------------------------------------------------------------------------

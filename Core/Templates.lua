@@ -104,9 +104,11 @@ function AddTemplate(key, parent)
     if top and not parent then
       -- several on the screen don't land exactly on top of each other
       local n = #project.roots - 1
-      top.anchor.x = (n % 5) * 24
-      top.anchor.y = -(n % 5) * 24
+      local g = Settings().gridSize or 16
+      top.anchor.x = (n % 5) * g * 2
+      top.anchor.y = -(n % 5) * g * 2
     end
+    SnapToGrid(top)
   end)
   if top then Select(top.id) end
   return top

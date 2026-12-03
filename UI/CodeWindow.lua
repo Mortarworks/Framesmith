@@ -128,7 +128,12 @@ local function Refresh(w)
   else
     w.status:SetText(("|cff40ff40Compiles.|r %d warnings, %d notes."):format(n.warning, n.info))
   end
-  w.content:SetHeight(math.max(w.box:GetHeight() or 0, #lines * lh) + 20)
+  -- the editor fills at least the visible area, so a click anywhere in it puts the cursor in it
+  local total = 0
+  for _, n in ipairs(rows) do total = total + n end
+  local h = math.max((w.scroll:GetHeight() or 0) - 4, total * lh + 20)
+  w.box:SetHeight(h)
+  w.content:SetHeight(h)
 end
 
 function GoToLine(line)
@@ -264,6 +269,8 @@ local function Build()
   -- clicking anywhere in the code area puts the cursor in it
   content:EnableMouse(true)
   content:SetScript("OnMouseDown", function() box:SetFocus() end)
+  scroll:EnableMouse(true)
+  scroll:SetScript("OnMouseDown", function() box:SetFocus(); box:SetCursorPosition(#(box:GetText() or "")) end)
   scroll:HookScript("OnSizeChanged", function(_, sw)
     if not sw or sw <= 0 then return end
     content:SetWidth(sw)
