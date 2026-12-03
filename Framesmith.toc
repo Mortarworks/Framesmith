@@ -8,7 +8,7 @@
 ## Category: Development Tools
 ## X-License: MIT
 ## X-Website: https://github.com/Mortarworks/Framesmith
-## IconTexture: Interface\AddOns\Framesmith\Media\Icon
+## IconTexture: Interface\AddOns\Framesmith\Media\Icon2
 ## SavedVariables: FramesmithDB
 
 Libs\MortarStack\MortarStack.xml

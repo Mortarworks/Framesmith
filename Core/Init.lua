@@ -13,7 +13,7 @@ end
 
 AUTHOR = "Natop (generalwrex)"
 TITLE = "Framesmith"
-ICON = "Interface\\AddOns\\Framesmith\\Media\\Icon"
+ICON = "Interface\\AddOns\\Framesmith\\Media\\Icon2"
 VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version"))
   or (GetAddOnMetadata and GetAddOnMetadata(ADDON, "Version")) or "?"
 
