@@ -34,10 +34,10 @@ foreach ($c in @(@("0.1.0", "0.2.0", "-1"), @("v1.0.0", "1.0", "0"), @("1.0.0-be
 }
 
 # 2. release JSON
-$good = "https://github.com/generalwrex/Framesmith/releases/download/v9.0.0/Framesmith-Companion.exe"
+$good = "https://github.com/Mortarworks/Framesmith/releases/download/v9.0.0/Framesmith-Companion.exe"
 $rel = Join-Path $work "release.json"
-Json $rel @{ tag_name = "v9.0.0"; html_url = "https://github.com/generalwrex/Framesmith/releases/tag/v9.0.0"; published_at = "2026-12-24T10:00:00Z";
-  assets = @(@{ name = "Framesmith-v9.0.0.zip"; size = 1000; browser_download_url = "https://github.com/generalwrex/Framesmith/releases/download/v9.0.0/Framesmith-v9.0.0.zip" },
+Json $rel @{ tag_name = "v9.0.0"; html_url = "https://github.com/Mortarworks/Framesmith/releases/tag/v9.0.0"; published_at = "2026-12-24T10:00:00Z";
+  assets = @(@{ name = "Framesmith-v9.0.0.zip"; size = 1000; browser_download_url = "https://github.com/Mortarworks/Framesmith/releases/download/v9.0.0/Framesmith-v9.0.0.zip" },
              @{ name = "Framesmith-Companion.exe"; size = 12345; digest = "sha256:abc"; browser_download_url = $good }) }
 $r = (Run-Exe $exe @("--release", "`"$rel`"", "--addon", "0.1.0")).text
 Expect "release tag" $r 'tag v9\.0\.0'
@@ -53,16 +53,16 @@ $rel2 = Join-Path $work "release-noexe.json"
 Json $rel2 @{ tag_name = "v0.2.0"; assets = @(@{ name = "Framesmith-v0.2.0.zip"; size = 5; browser_download_url = "https://github.com/x" }) }
 Expect "release without the exe" (Run-Exe $exe @("--release", "`"$rel2`"")).text 'asset none'
 $rel3 = Join-Path $work "release-evil.json"
-Json $rel3 @{ tag_name = "v0.2.0"; assets = @(@{ name = "Framesmith-Companion.exe"; size = 5; browser_download_url = "https://evil.example.com/generalwrex/Framesmith/releases/download/v0.2.0/Framesmith-Companion.exe" }) }
+Json $rel3 @{ tag_name = "v0.2.0"; assets = @(@{ name = "Framesmith-Companion.exe"; size = 5; browser_download_url = "https://evil.example.com/Mortarworks/Framesmith/releases/download/v0.2.0/Framesmith-Companion.exe" }) }
 Expect "release link on another host refused" (Run-Exe $exe @("--release", "`"$rel3`"")).text 'asset-url-ok no'
 $relMoved = Join-Path $work "release-moved.json"
-Json $relMoved @{ tag_name = "v0.3.0"; html_url = "https://github.com/Mortarworks/Framesmith/releases/tag/v0.3.0";
-  assets = @(@{ name = "Framesmith-Companion.exe"; size = 5; browser_download_url = "https://github.com/Mortarworks/Framesmith/releases/download/v0.3.0/Framesmith-Companion.exe" }) }
+Json $relMoved @{ tag_name = "v0.3.0"; html_url = "https://github.com/MovedAgain/Framesmith/releases/tag/v0.3.0";
+  assets = @(@{ name = "Framesmith-Companion.exe"; size = 5; browser_download_url = "https://github.com/MovedAgain/Framesmith/releases/download/v0.3.0/Framesmith-Companion.exe" }) }
 $r = (Run-Exe $exe @("--release", "`"$relMoved`"")).text
-Expect "repository moved to an organization" $r 'repo Mortarworks/Framesmith'
+Expect "repository moved to an organization" $r 'repo MovedAgain/Framesmith'
 Expect "moved repository's download ok" $r 'asset-url-ok yes'
 $relMix = Join-Path $work "release-mix.json"
-Json $relMix @{ tag_name = "v0.3.0"; html_url = "https://github.com/Mortarworks/Framesmith/releases/tag/v0.3.0";
+Json $relMix @{ tag_name = "v0.3.0"; html_url = "https://github.com/MovedAgain/Framesmith/releases/tag/v0.3.0";
   assets = @(@{ name = "Framesmith-Companion.exe"; size = 5; browser_download_url = "https://github.com/someoneelse/Framesmith/releases/download/v0.3.0/Framesmith-Companion.exe" }) }
 Expect "download from a third repository refused" (Run-Exe $exe @("--release", "`"$relMix`"")).text 'asset-url-ok no'
 $rel4 = Join-Path $work "release-notag.json"
@@ -72,12 +72,12 @@ Expect "release without a tag is an error" "$($x.code) $($x.text)" '^1 ERROR'
 
 # 3. download links
 foreach ($c in @(@($good, "asset ok", "host ok"),
-                 @("http://github.com/generalwrex/Framesmith/releases/download/v1/a.exe", "asset no", "host no"),
+                 @("http://github.com/Mortarworks/Framesmith/releases/download/v1/a.exe", "asset no", "host no"),
                  @("https://github.com/someoneelse/Framesmith/releases/download/v1/a.exe", "asset no", "host ok"),
-                 @("https://github.com:8443/generalwrex/Framesmith/releases/download/v1/a.exe", "asset no", "host no"),
+                 @("https://github.com:8443/Mortarworks/Framesmith/releases/download/v1/a.exe", "asset no", "host no"),
                  @("https://objects.githubusercontent.com/github-production-release-asset/1/2", "asset no", "host ok"),
                  @("https://release-assets.githubusercontent.com/github-production-release-asset/1/2", "asset no", "host ok"),
-                 @("https://github.com.evil.example/generalwrex/Framesmith/releases/download/v1/a.exe", "asset no", "host no"))) {
+                 @("https://github.com.evil.example/Mortarworks/Framesmith/releases/download/v1/a.exe", "asset no", "host no"))) {
   $t = (Run-Exe $exe @("--url-ok", "`"$($c[0])`"")).text
   Expect "url $($c[0])" $t ($c[1] + "\s+" + $c[2])
 }

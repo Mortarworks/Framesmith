@@ -498,7 +498,7 @@ namespace Framesmith
     public static class Updates
     {
         // Where releases come from. Moving the repository (to an organization, say) = change Owner.
-        public const string Owner = "generalwrex";
+        public const string Owner = "Mortarworks";
         public const string Repo = Owner + "/Framesmith";
         public const string Api = "https://api.github.com/repos/" + Repo + "/releases/latest";
         public const string GitHubPage = "https://github.com/" + Repo + "/releases";
