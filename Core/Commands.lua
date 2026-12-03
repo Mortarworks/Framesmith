@@ -1,0 +1,117 @@
+-- Framesmith by generalwrex. Created 2026-12-02.
+-- Read the LICENSE file before using any of this code.
+-- Framesmith: Core/Commands.lua
+-- /fsm (also /framesmith) and the key bindings.
+local ADDON, ns = ...; ns.env = ns.env or setmetatable({ ADDON = ADDON, ns = ns }, { __index = _G }); setfenv(1, ns.env)
+
+local HELP = {
+  "/fsm  design (start or stop)",
+  "/fsm test  test mode: your design works for real (Escape comes back)",
+  "/fsm projects  your designs: open, new, copy, rename, delete",
+  "/fsm new <name>  a new blank project",
+  "/fsm open <name>  open a project (part of the name is enough)",
+  "/fsm add <element>  add an element (frame, window, button, label, checkbox, editbox, statusbar, texture, line, slider, dropdown, scrollframe, tabs)",
+  "/fsm template <name>  add a ready-made piece (settings, dialog, unitframe, actionbar, list, tabbed, tooltipbox)",
+  "/fsm export [lua|addon|string]  the export window",
+  "/fsm import  paste a design back in",
+  "/fsm undo, /fsm redo",
+  "/fsm grid <size>  grid size (2 to 64)",
+  "/fsm panels  put the panels back where they started",
+  "/fsm tour  a short tour",
+  "/fsm setup  the first-open setup again",
+  "/fsm options  settings",
+  "/fsm bug  copy-paste info for a bug report",
+  "/fsm about",
+}
+
+local function FindProject(q)
+  local best, bestScore
+  for _, name in ipairs(ProjectNames()) do
+    local s = FuzzyScore(name, q)
+    if s and (not bestScore or s < bestScore) then best, bestScore = name, s end
+  end
+  return best
+end
+
+local function FindType(q)
+  q = (q or ""):lower()
+  for _, key in ipairs(TYPE_ORDER) do
+    if key:lower() == q or TYPES[key].label:lower() == q then return key end
+  end
+  for _, key in ipairs(TYPE_ORDER) do
+    if FuzzyScore(key, q) or FuzzyScore(TYPES[key].label, q) then return key end
+  end
+end
+
+function RunCommand(msg)
+  msg = msg or ""
+  local cmd, rest = msg:match("^%s*(%S*)%s*(.-)%s*$")
+  cmd = (cmd or ""):lower()
+  if cmd == "" or cmd == "design" then
+    if not designing and MaybeShowSetup() then return end
+    ToggleDesigning()
+  elseif cmd == "test" then ToggleTestMode()
+  elseif cmd == "projects" or cmd == "project" then ToggleProjects()
+  elseif cmd == "new" then
+    CreateProject(rest ~= "" and rest or "My Design")
+    if not designing then StartDesigning() end
+    Print("New project: " .. project.name)
+  elseif cmd == "open" then
+    local name = FindProject(rest)
+    if name then OpenProject(name); if not designing then StartDesigning() end; Print("Opened " .. name)
+    else Print("No project like \"" .. rest .. "\". /fsm projects lists them.") end
+  elseif cmd == "add" then
+    local key = FindType(rest)
+    if not key then Print("No element like \"" .. rest .. "\".") return end
+    if not designing then StartDesigning() end
+    AddElement(key)
+  elseif cmd == "template" then
+    local t = TEMPLATE_BY_KEY[rest:lower()]
+    if not t then
+      for _, x in ipairs(TEMPLATES) do if FuzzyScore(x.label, rest) then t = x break end end
+    end
+    if not t then Print("No ready-made piece like \"" .. rest .. "\".") return end
+    if not designing then StartDesigning() end
+    AddTemplate(t.key, AddTargetParent())
+  elseif cmd == "export" then
+    local which = ({ lua = "lua", addon = "toc", string = "string", share = "string" })[rest:lower()]
+    ShowExport(which)
+  elseif cmd == "import" then ShowImport()
+  elseif cmd == "undo" then Undo()
+  elseif cmd == "redo" then Redo()
+  elseif cmd == "grid" then
+    local n = tonumber(rest)
+    if n then Settings().gridSize = math.max(2, math.min(64, math.floor(n))); RebuildGrid(); RefreshToolbar() end
+    Print("Grid size: " .. Settings().gridSize)
+  elseif cmd == "panels" or cmd == "reset" then
+    ResetPanels()
+    if designing then ShowTools() end
+  elseif cmd == "tour" then StartTour()
+  elseif cmd == "setup" then ShowSetup()
+  elseif cmd == "options" or cmd == "settings" or cmd == "config" then OpenOptions()
+  elseif cmd == "bug" then ShowBugReport()
+  elseif cmd == "about" then
+    Print("Framesmith " .. VERSION .. " by " .. AUTHOR)
+    local newest = NewestVersionHeard and NewestVersionHeard()
+    if newest then Print("|cff40ff40A newer version is out: " .. newest .. "|r") end
+  else
+    Print("Commands:")
+    for _, line in ipairs(HELP) do print("  " .. line) end
+  end
+end
+
+_G.SLASH_FRAMESMITH1 = "/fsm"
+_G.SLASH_FRAMESMITH2 = "/framesmith"
+_G.SlashCmdList.FRAMESMITH = function(msg) Safely("command", RunCommand, msg) end
+
+-- Key bindings (Key Bindings > AddOns > Framesmith)
+_G.BINDING_HEADER_FRAMESMITH = "Framesmith"
+_G.BINDING_NAME_FRAMESMITH_DESIGN = "Design (start or stop)"
+_G.BINDING_NAME_FRAMESMITH_TEST = "Test mode (start or stop)"
+_G.BINDING_NAME_FRAMESMITH_PROJECTS = "Projects"
+_G.FramesmithToggleDesign = function() Safely("design", function() if not designing and MaybeShowSetup() then return end ToggleDesigning() end) end
+_G.FramesmithToggleTest = function() Safely("test", ToggleTestMode) end
+_G.FramesmithToggleProjects = function() Safely("projects", ToggleProjects) end
+
+ns.stamps = ns.stamps or {}
+ns.stamps["Core/Commands.lua"] = VERSION

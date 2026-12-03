@@ -1,0 +1,293 @@
+-- Framesmith by generalwrex. Created 2026-12-02.
+-- Read the LICENSE file before using any of this code.
+-- Framesmith: Core/Export.lua
+-- Turns a design into Lua: a .lua file to paste into your addon, or a whole starter addon (.toc +
+-- .lua). The design itself goes at the bottom as plain table text, so Import can read it back.
+
+local ADDON, ns = ...
+ns.env = ns.env or setmetatable({ ADDON = ADDON, ns = ns }, { __index = _G })
+setfenv(1, ns.env)
+
+DESIGN_TAG = "Framesmith design"
+local MAX_LOCALS = 150 -- Lua allows 200 locals in one function; bigger designs keep them in a table
+
+local Ctx = {}
+Ctx.__index = Ctx
+
+local function NewCtx(p, opts)
+  local ctx = setmetatable({ lines = {}, after = {}, depth = 0, vars = {}, used = {}, helpers = {}, content = {},
+    made = {}, p = p, opts = opts or {} }, Ctx)
+  local count = CountKeys(p.nodes)
+  ctx.tableMode = count > MAX_LOCALS
+  return ctx
+end
+
+function Ctx:Line(s)
+  if self.tableMode then s = s:gsub("^local (ui%.)", "%1") end
+  self.lines[#self.lines + 1] = ("  "):rep(self.depth) .. s
+end
+function Ctx:Blank() if self.lines[#self.lines] ~= "" then self.lines[#self.lines + 1] = "" end end
+function Ctx:Comment(s) if self.opts.comments ~= false then self:Line("-- " .. s) end end
+function Ctx:After(fn) self.after[#self.after + 1] = fn end
+function Ctx:NeedHelper(key) self.helpers[key] = true end
+function Ctx:SetContent(node, fn) self.content[node.id] = fn end
+
+local RESERVED = { ui = true, UIParent = true, ADDON = true, ns = true, MakeDropdown = true, MakeTabs = true }
+function Ctx:VarOf(node)
+  local v = self.vars[node.id]
+  if v then return v end
+  local base = VarName(node.name, "element")
+  local name, i = base, 2
+  while self.used[name] or RESERVED[name] or _G[name] ~= nil and type(_G[name]) == "function" do name = base .. i; i = i + 1 end
+  self.used[name] = true
+  v = self.tableMode and ("ui." .. name) or name
+  self.vars[node.id] = v
+  return v
+end
+
+-- the global name a frame gets: its own (Advanced: Global name), or one made up when needed (Escape)
+function Ctx:GlobalName(node, needed)
+  local g = node.global
+  if (not g or g == "") and needed then g = TitleName(self.p.name, "My") .. TitleName(node.name, "Frame") end
+  if not g or g == "" then return "nil" end
+  return Quote(g)
+end
+
+function Ctx:WindowVar(node)
+  local w = WindowOf(node)
+  return w and self:VarOf(w)
+end
+
+-- what a child is created on: its parent's content (scroll list inside, tab page) or the parent
+function Ctx:ParentExpr(node)
+  local parent = ParentOf(node)
+  if not parent then return "UIParent" end
+  local fn = self.content[parent.id]
+  if fn then return fn(node) end
+  return self:VarOf(parent)
+end
+
+local function N(v) return tostring(Round(v)) end
+
+function Ctx:Points(node, v)
+  local parent = self:ParentExpr(node)
+  if node.fill then
+    local i = Round(node.inset or 0)
+    if i == 0 then self:Line(v .. ":SetAllPoints(" .. parent .. ")")
+    else
+      self:Line(("%s:SetPoint(\"TOPLEFT\", %s, \"TOPLEFT\", %d, %d)"):format(v, parent, i, -i))
+      self:Line(("%s:SetPoint(\"BOTTOMRIGHT\", %s, \"BOTTOMRIGHT\", %d, %d)"):format(v, parent, -i, i))
+    end
+    return
+  end
+  local a = node.anchor
+  local rel = a.rel and Node(a.rel)
+  local line = function()
+    local relExpr = rel and self:VarOf(rel) or parent
+    return ("%s:SetPoint(%s, %s, %s, %s, %s)"):format(v, Quote(a.point or "CENTER"), relExpr,
+      Quote(a.relPoint or a.point or "CENTER"), N(a.x or 0), N(a.y or 0))
+  end
+  if rel and not self.made[rel.id] then self:After(line) else self:Line(line()) end
+end
+
+function Ctx:Emit(node)
+  local t = TYPES[node.type]
+  local v = self:VarOf(node)
+  local parent = self:ParentExpr(node)
+  if self.opts.comments ~= false then self:Comment(t.label .. ": " .. (node.name or "")) end
+  t.emit(self, node, v, parent)
+  self.made[node.id] = true
+  if not node.fill then self:Line(("%s:SetSize(%s, %s)"):format(v, N(node.w or 0), N(node.h or 0))) end
+  self:Points(node, v)
+  if not t.region then
+    if node.strata or not node.parent then self:Line(v .. ":SetFrameStrata(" .. Quote(node.strata or "MEDIUM") .. ")") end
+    if node.level then self:Line(v .. ":SetFrameLevel(" .. N(node.level) .. ")") end
+  end
+  if node.alpha and node.alpha < 1 then self:Line(v .. ":SetAlpha(" .. (Round(node.alpha * 100) / 100) .. ")") end
+  if node.hidden then self:Line(v .. ":Hide()") end
+  local p = ParentOf(node)
+  if p and not self.tableMode then self:Line(self:VarOf(p) .. "." .. VarName(node.name, "element") .. " = " .. v) end
+  for _, cid in ipairs(node.children) do
+    local c = Node(cid)
+    if c then self:Blank(); self:Emit(c) end
+  end
+end
+
+function Ctx:FlushAfter()
+  if #self.after == 0 then return end
+  self:Blank()
+  self:Comment("Hooked up once everything exists")
+  for _, fn in ipairs(self.after) do self:Line(fn()) end
+  self.after = {}
+end
+
+-- The longest run of = in "]=*]" inside text, so the design's long comment never ends early
+local function LongLevel(text)
+  local most = -1
+  for eq in text:gmatch("%](=*)%]") do if #eq > most then most = #eq end end
+  for eq in text:gmatch("%](=*)$") do if #eq > most then most = #eq end end
+  return math.max(1, most + 1)
+end
+
+function DesignTable(p)
+  return { format = "Framesmith", version = 1, name = p.name, nextId = p.nextId, roots = CopyDeep(p.roots), nodes = CopyDeep(p.nodes) }
+end
+
+function DesignText(p)
+  return Serialize(DesignTable(p), "  ")
+end
+
+function DesignBlock(p)
+  local body = DesignText(p)
+  local eq = ("="):rep(LongLevel(body))
+  return "--[" .. eq .. "[ " .. DESIGN_TAG .. " (Framesmith's Import reads this back; delete it if you like)\n" .. body .. "\n]" .. eq .. "]"
+end
+
+---The design as Lua code. opts: { style = "function"|"plain", comments = bool, design = bool, fnName }
+function ExportLua(p, opts)
+  p = p or project
+  opts = opts or {}
+  if opts.style == nil then opts.style = Settings().exportStyle end
+  if opts.comments == nil then opts.comments = Settings().exportComments end
+  if opts.design == nil then opts.design = Settings().exportDesign end
+  local ctx = NewCtx(p, opts)
+  local fnName = opts.fnName or ("Create" .. TitleName(p.name, "Design"))
+
+  -- the elements first (so we know which helpers they need)
+  local body = NewCtx(p, opts)
+  body.depth = opts.style == "function" and 1 or 0
+  if body.tableMode then body:Line("local ui = {}") end
+  local roots = {}
+  for _, id in ipairs(p.roots) do if p.nodes[id] then roots[#roots + 1] = p.nodes[id] end end
+  local saved = project
+  project = p -- Node() / ParentOf() read the project being exported
+  local ok, err = pcall(function()
+    for i, n in ipairs(roots) do
+      if i > 1 then body:Blank() end
+      body:Emit(n)
+    end
+    body:FlushAfter()
+  end)
+  project = saved
+  if not ok then error(err, 0) end
+
+  if opts.comments ~= false then
+    ctx:Line("-- " .. p.name)
+    ctx:Line("-- Made with Framesmith " .. VERSION .. " (" .. date("%Y-%m-%d") .. ").")
+    if opts.style == "function" then
+      ctx:Line("-- " .. fnName .. "() makes it and gives back a table with the top-level parts.")
+    end
+    ctx:Blank()
+  end
+  for _, key in ipairs({ "Dropdown", "Tabs" }) do
+    if body.helpers[key] then
+      for line in EXPORT_HELPERS[key]:gmatch("([^\n]*)\n") do ctx.lines[#ctx.lines + 1] = line end
+      ctx:Blank()
+    end
+  end
+  if opts.style == "function" then
+    ctx:Line("local function " .. fnName .. "()")
+    if not body.tableMode then ctx:Line("  local ui = {}") end
+    for _, l in ipairs(body.lines) do ctx.lines[#ctx.lines + 1] = l end
+    if not body.tableMode then
+      for _, n in ipairs(roots) do ctx:Line("  ui." .. VarName(n.name, "element") .. " = " .. body:VarOf(n)) end
+    end
+    ctx:Line("  return ui")
+    ctx:Line("end")
+    if not opts.noCall then
+      ctx:Blank()
+      ctx:Line("local ui = " .. fnName .. "()")
+    end
+  else
+    for _, l in ipairs(body.lines) do ctx.lines[#ctx.lines + 1] = l end
+  end
+  if opts.design ~= false then
+    ctx:Blank()
+    ctx.lines[#ctx.lines + 1] = DesignBlock(p)
+  end
+  return table.concat(ctx.lines, "\n") .. "\n"
+end
+
+------------------------------------------------------------------------
+-- A whole starter addon: <Name>.toc and <Name>.lua
+------------------------------------------------------------------------
+function AddonFolderName(p)
+  return TitleName((p or project).name, "MyAddon")
+end
+
+function ExportAddon(p, opts)
+  p = p or project
+  opts = opts or {}
+  local name = opts.folder or AddonFolderName(p)
+  local slash = name:lower():gsub("[^%w]", "")
+  local interface = select(4, GetBuildInfo())
+  if type(interface) ~= "number" or interface <= 0 then interface = 16001 end
+  local author = (UnitName and UnitName("player")) or "You"
+  local toc = table.concat({
+    "## Interface: " .. interface,
+    "## Title: " .. p.name,
+    "## Notes: Made with Framesmith",
+    "## Author: " .. author,
+    "## Version: 1.0.0",
+    "## SavedVariables: " .. name .. "DB",
+    "",
+    name .. ".lua",
+    "",
+  }, "\n")
+  local fnName = "Create" .. TitleName(p.name, "Design")
+  local code = ExportLua(p, { style = "function", comments = opts.comments, design = opts.design, fnName = fnName, noCall = true })
+  local lua = table.concat({
+    "-- " .. p.name .. " (" .. name .. ")",
+    "-- Made with Framesmith " .. VERSION .. ". /" .. slash .. " shows and hides it.",
+    "",
+    "local ADDON, ns = ...",
+    "",
+    code,
+    "local ui",
+    "",
+    "-- Show or hide everything (made the first time)",
+    "local function Toggle()",
+    "  if not ui then",
+    "    ui = " .. fnName .. "()",
+    "    return",
+    "  end",
+    "  for _, part in pairs(ui) do",
+    "    if type(part) == \"table\" and part.SetShown then part:SetShown(not part:IsShown()) end",
+    "  end",
+    "end",
+    "",
+    "SLASH_" .. slash:upper() .. "1 = \"/" .. slash .. "\"",
+    "SlashCmdList[\"" .. slash:upper() .. "\"] = Toggle",
+    "",
+    "-- Saved data (" .. name .. "DB in the toc)",
+    "local events = CreateFrame(\"Frame\")",
+    "events:RegisterEvent(\"ADDON_LOADED\")",
+    "events:SetScript(\"OnEvent\", function(_, _, loaded)",
+    "  if loaded ~= ADDON then return end",
+    "  " .. name .. "DB = " .. name .. "DB or {}",
+    "end)",
+    "",
+  }, "\n")
+  return { folder = name, files = { [name .. ".toc"] = toc, [name .. ".lua"] = lua }, slash = "/" .. slash }
+end
+
+---Keep an export in saved data for the Windows companion (it writes the files after you log out
+---or /reload). Returns the folder name.
+function SaveForCompanion(p, what)
+  p = p or project
+  db.exports = db.exports or {}
+  local entry
+  if what == "addon" then
+    local a = ExportAddon(p)
+    entry = { kind = "addon", folder = a.folder, files = a.files }
+  else
+    local name = AddonFolderName(p)
+    entry = { kind = "lua", folder = name, files = { [name .. ".lua"] = ExportLua(p) } }
+  end
+  entry.project, entry.at, entry.version = p.name, time(), VERSION
+  db.exports[entry.folder] = entry
+  return entry.folder
+end
+
+ns.stamps = ns.stamps or {}
+ns.stamps["Core/Export.lua"] = VERSION

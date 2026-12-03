@@ -1,0 +1,116 @@
+-- Framesmith by generalwrex. Created 2026-12-02.
+-- Read the LICENSE file before using any of this code.
+-- Framesmith: Core/Templates.lua
+-- Ready-made pieces: a few elements put together (a dialog, a unit frame, an action bar...).
+-- They're ordinary elements once added: change anything.
+
+local ADDON, ns = ...
+ns.env = ns.env or setmetatable({ ADDON = ADDON, ns = ns }, { __index = _G })
+setfenv(1, ns.env)
+
+-- Add an element and name it (y goes down from the parent's top: use negative numbers)
+local function Add(typeKey, parent, name, x, y, w, h, props)
+  local n = AddNode(typeKey, parent and parent.id, x, y, props, w, h)
+  n.name = UniqueName(name)
+  return n
+end
+
+TEMPLATES = {
+  { key = "settings", label = "Settings window", icon = "Interface\\Icons\\INV_Misc_Gear_01", simple = true,
+    tip = "A window with checkboxes, a slider and an Okay button.",
+    make = function(parent)
+      local w = Add("Window", parent, "settingsWindow", nil, nil, 300, 260, { title = "Settings" })
+      Add("Checkbox", w, "showMinimap", 20, -40, 26, 26, { text = "Show the minimap button", checked = true })
+      Add("Checkbox", w, "playSounds", 20, -70, 26, 26, { text = "Play sounds" })
+      Add("Checkbox", w, "lockFrames", 20, -100, 26, 26, { text = "Lock frames" })
+      Add("Slider", w, "scale", 70, -160, 160, 17, { label = "Scale", min = 50, max = 150, value = 100, step = 5 })
+      Add("Button", w, "okay", 94, -210, 112, 24, { text = "Okay", action = "close window" })
+      return w
+    end },
+  { key = "dialog", label = "Yes / No dialog", icon = "Interface\\Icons\\INV_Misc_Note_04", simple = true,
+    tip = "A question with two buttons.",
+    make = function(parent)
+      local f = Add("Frame", parent, "dialog", nil, nil, 320, 120, { backdrop = "dialog", bg = { 1, 1, 1, 1 }, edge = { 1, 1, 1, 1 } })
+      Add("Label", f, "question", 20, -24, 280, 40, { text = "Are you sure?", font = "GameFontHighlight" })
+      Add("Button", f, "yes", 44, -76, 104, 24, { text = "Yes", action = "close window" })
+      Add("Button", f, "no", 172, -76, 104, 24, { text = "No", action = "close window" })
+      return f
+    end },
+  { key = "unitframe", label = "Unit frame", icon = "Interface\\Icons\\Spell_Holy_PowerWordShield", simple = true,
+    tip = "Portrait, name, health and mana bars.",
+    make = function(parent)
+      local f = Add("Frame", parent, "unitFrame", nil, nil, 232, 64, { backdrop = "tooltip" })
+      Add("Texture", f, "portrait", 8, -8, 48, 48, { texture = "Interface\\Icons\\INV_Misc_Head_Human_01" })
+      Add("Label", f, "unitName", 64, -6, 160, 16, { text = "Unit name", justifyH = "LEFT", font = "GameFontNormalSmall" })
+      Add("StatusBar", f, "health", 64, -24, 160, 16, { value = 80, color = { 0.15, 0.75, 0.2, 1 } })
+      Add("StatusBar", f, "mana", 64, -42, 160, 12, { value = 60, color = { 0.2, 0.4, 0.95, 1 }, showText = false })
+      return f
+    end },
+  { key = "actionbar", label = "Action bar", icon = "Interface\\Icons\\Ability_Warrior_Charge",
+    tip = "A row of six icon buttons.",
+    make = function(parent)
+      local f = Add("Frame", parent, "actionBar", nil, nil, 248, 48, { backdrop = "tooltip" })
+      local icons = { "Spell_Fire_Fireball02", "Spell_Frost_FrostBolt02", "Spell_Arcane_Blink", "Spell_Nature_Polymorph",
+        "Spell_Frost_IceStorm", "Spell_Holy_MagicalSentry" }
+      for i, icon in ipairs(icons) do
+        Add("Button", f, "slot" .. i, 8 + (i - 1) * 39, -8, 32, 32, { style = "icon", icon = "Interface\\Icons\\" .. icon, text = "Slot " .. i })
+      end
+      return f
+    end },
+  { key = "list", label = "List window", icon = "Interface\\Icons\\INV_Scroll_05",
+    tip = "A window with a search box and a scroll list of rows.",
+    make = function(parent)
+      local w = Add("Window", parent, "listWindow", nil, nil, 280, 320, { title = "List" })
+      Add("EditBox", w, "search", 18, -32, 244, 24)
+      local s = Add("ScrollFrame", w, "rows", 10, -62, 260, 248, { inner = 400 })
+      for i = 1, 8 do
+        Add("Label", s, "row" .. i, 6, -6 - (i - 1) * 22, 200, 20, { text = "Row " .. i, justifyH = "LEFT", font = "GameFontHighlight" })
+      end
+      return w
+    end },
+  { key = "tabbed", label = "Tabbed window", icon = "Interface\\Icons\\INV_Misc_Book_08",
+    tip = "A window with three tab pages.",
+    make = function(parent)
+      local w = Add("Window", parent, "tabbedWindow", nil, nil, 340, 260, { title = "My Addon" })
+      local t = Add("Tabs", w, "pages", 10, -28, 320, 222, { tabs = "General, Options, About" })
+      for i, text in ipairs({ "Things on the General page", "Options go here", "Made by you" }) do
+        t.props.page = i
+        local l = Add("Label", t, "pageText" .. i, 16, -16, 280, 20, { text = text, justifyH = "LEFT" })
+        l.tab = i
+      end
+      t.props.page = 1
+      return w
+    end },
+  { key = "tooltipbox", label = "Info box", icon = "Interface\\Icons\\INV_Misc_Book_01",
+    tip = "A tooltip-style box with a title, a line and some text.",
+    make = function(parent)
+      local f = Add("Frame", parent, "infoBox", nil, nil, 220, 100, { backdrop = "tooltip" })
+      Add("Label", f, "title", 10, -10, 200, 18, { text = "Title", justifyH = "LEFT", font = "GameFontNormal" })
+      Add("Line", f, "divider", 10, -31, 200, 1)
+      Add("Label", f, "body", 10, -38, 200, 52, { text = "Some text about it.", justifyH = "LEFT", justifyV = "TOP", font = "GameFontHighlightSmall", color = { 1, 1, 1, 1 } })
+      return f
+    end },
+}
+TEMPLATE_BY_KEY = {}
+for _, t in ipairs(TEMPLATES) do TEMPLATE_BY_KEY[t.key] = t end
+
+---Add a template into parent (nil = the screen). Returns its top element.
+function AddTemplate(key, parent)
+  local t = TEMPLATE_BY_KEY[key]
+  if not t then return nil end
+  local top
+  Edit("add " .. t.label, function()
+    top = t.make(parent)
+    if top and not parent then
+      -- several on the screen don't land exactly on top of each other
+      local n = #project.roots - 1
+      top.anchor.x = (n % 5) * 24
+      top.anchor.y = -(n % 5) * 24
+    end
+  end)
+  if top then Select(top.id) end
+  return top
+end
+
+ns.stamps = ns.stamps or {}
+ns.stamps["Core/Templates.lua"] = VERSION

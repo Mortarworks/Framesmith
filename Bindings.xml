@@ -1,0 +1,13 @@
+<!-- Framesmith by generalwrex. Created 2026-12-02. -->
+<!-- Read the LICENSE file before using any of this code. -->
+<Bindings>
+  <Binding name="FRAMESMITH_DESIGN" header="FRAMESMITH" category="ADDONS">
+    FramesmithToggleDesign()
+  </Binding>
+  <Binding name="FRAMESMITH_TEST" category="ADDONS">
+    FramesmithToggleTest()
+  </Binding>
+  <Binding name="FRAMESMITH_PROJECTS" category="ADDONS">
+    FramesmithToggleProjects()
+  </Binding>
+</Bindings>

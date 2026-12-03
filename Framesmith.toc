@@ -1,0 +1,41 @@
+# Framesmith by generalwrex. Created 2026-12-02.
+# Read the LICENSE file before using any of this code.
+## Interface: 16001
+## Title: Framesmith
+## Notes: Design addon windows right on the game screen, try them out, and export clean Lua (or a whole starter addon).
+## Author: Natop (generalwrex)
+## Version: 0.1.0
+## Category: Development Tools
+## X-License: MIT
+## X-Website: https://github.com/generalwrex/Framesmith
+## IconTexture: Interface\AddOns\Framesmith\Media\Icon
+## SavedVariables: FramesmithDB
+
+Libs\MortarStack\MortarStack.xml
+Core\Init.lua
+Core\Util.lua
+Core\Types.lua
+Core\Project.lua
+Core\Export.lua
+Core\Import.lua
+Core\Templates.lua
+UI\Theme.lua
+UI\Widgets.lua
+UI\ColorPicker.lua
+UI\IconPicker.lua
+UI\Canvas.lua
+UI\TestMode.lua
+UI\Toolbar.lua
+UI\Palette.lua
+UI\Tree.lua
+UI\Inspector.lua
+UI\Projects.lua
+UI\ExportWindow.lua
+UI\Options.lua
+UI\Minimap.lua
+UI\Tour.lua
+UI\Setup.lua
+UI\Bug.lua
+Core\Version.lua
+Core\Commands.lua
+Core\Events.lua

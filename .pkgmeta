@@ -1,0 +1,16 @@
+# Framesmith by generalwrex. Created 2026-12-02.
+# Read the LICENSE file before using any of this code.
+package-as: Framesmith
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - .github
+  - companion
+  - README.md
+  - CHANGELOG.md
+  - CURSEFORGE.md
+  - .gitignore
+  - .gitattributes
