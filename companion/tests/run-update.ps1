@@ -55,6 +55,16 @@ Expect "release without the exe" (Run-Exe $exe @("--release", "`"$rel2`"")).text
 $rel3 = Join-Path $work "release-evil.json"
 Json $rel3 @{ tag_name = "v0.2.0"; assets = @(@{ name = "Framesmith-Companion.exe"; size = 5; browser_download_url = "https://evil.example.com/generalwrex/Framesmith/releases/download/v0.2.0/Framesmith-Companion.exe" }) }
 Expect "release link on another host refused" (Run-Exe $exe @("--release", "`"$rel3`"")).text 'asset-url-ok no'
+$relMoved = Join-Path $work "release-moved.json"
+Json $relMoved @{ tag_name = "v0.3.0"; html_url = "https://github.com/Mortarworks/Framesmith/releases/tag/v0.3.0";
+  assets = @(@{ name = "Framesmith-Companion.exe"; size = 5; browser_download_url = "https://github.com/Mortarworks/Framesmith/releases/download/v0.3.0/Framesmith-Companion.exe" }) }
+$r = (Run-Exe $exe @("--release", "`"$relMoved`"")).text
+Expect "repository moved to an organization" $r 'repo Mortarworks/Framesmith'
+Expect "moved repository's download ok" $r 'asset-url-ok yes'
+$relMix = Join-Path $work "release-mix.json"
+Json $relMix @{ tag_name = "v0.3.0"; html_url = "https://github.com/Mortarworks/Framesmith/releases/tag/v0.3.0";
+  assets = @(@{ name = "Framesmith-Companion.exe"; size = 5; browser_download_url = "https://github.com/someoneelse/Framesmith/releases/download/v0.3.0/Framesmith-Companion.exe" }) }
+Expect "download from a third repository refused" (Run-Exe $exe @("--release", "`"$relMix`"")).text 'asset-url-ok no'
 $rel4 = Join-Path $work "release-notag.json"
 Json $rel4 @{ name = "nothing" }
 $x = Run-Exe $exe @("--release", "`"$rel4`"")

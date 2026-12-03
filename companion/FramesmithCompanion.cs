@@ -490,6 +490,7 @@ namespace Framesmith
     public class Release
     {
         public string Tag, Version, Page, Published, AssetName, AssetUrl, AssetDigest;
+        public string RepoPath;   // "Owner/Framesmith" from the release page (the repository may have moved)
         public long AssetSize;
         public bool HasCompanion { get { return !string.IsNullOrEmpty(AssetUrl); } }
     }
@@ -520,6 +521,8 @@ namespace Framesmith
             r.Version = Versions.Clean(r.Tag);
             r.Page = Str(o, "html_url");
             r.Published = Str(o, "published_at");
+            var pm = Regex.Match(r.Page ?? "", @"^https://github\.com/([A-Za-z0-9-]+/Framesmith)/releases/", RegexOptions.IgnoreCase);
+            r.RepoPath = pm.Success ? pm.Groups[1].Value : Repo;
             var assets = Get(o, "assets") as object[];
             if (assets != null)
             {
@@ -594,13 +597,16 @@ namespace Framesmith
             return u.Scheme == Uri.UriSchemeHttps && u.IsDefaultPort && DownloadHosts.Contains(u.Host.ToLowerInvariant());
         }
 
-        // The link GitHub gives must be this repository's release download on github.com
-        public static bool AssetUrlOk(string url)
+        // The link GitHub gives must be a Framesmith release download on github.com: this repository,
+        // or where GitHub says it moved to (repoPath from the release page; GitHub redirects the API)
+        public static bool AssetUrlOk(string url, string repoPath = null)
         {
             Uri u;
             if (!Uri.TryCreate(url, UriKind.Absolute, out u)) return false;
-            return u.Scheme == Uri.UriSchemeHttps && u.IsDefaultPort && u.Host.ToLowerInvariant() == "github.com"
-                && u.AbsolutePath.StartsWith("/" + Repo + "/releases/download/", StringComparison.OrdinalIgnoreCase);
+            if (u.Scheme != Uri.UriSchemeHttps || !u.IsDefaultPort || u.Host.ToLowerInvariant() != "github.com") return false;
+            foreach (var repo in new[] { Repo, repoPath })
+                if (!string.IsNullOrEmpty(repo) && u.AbsolutePath.StartsWith("/" + repo + "/releases/download/", StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
         }
 
         public static string AddonVersion(string addOns)
@@ -623,7 +629,7 @@ namespace Framesmith
         public static string Download(Release r, string exe)
         {
             if (!r.HasCompanion) throw new InvalidOperationException("This release has no companion download.");
-            if (!AssetUrlOk(r.AssetUrl)) throw new InvalidOperationException("The download link isn't a " + Repo + " release on github.com.");
+            if (!AssetUrlOk(r.AssetUrl, r.RepoPath)) throw new InvalidOperationException("The download link isn't a Framesmith release on github.com.");
             var dest = exe + ".new";
             var url = new Uri(r.AssetUrl);
             for (int hop = 0; ; hop++)
@@ -1587,7 +1593,8 @@ namespace Framesmith
                         report.AppendLine("version " + r.Version);
                         report.AppendLine("page " + r.Page);
                         report.AppendLine("asset " + (r.HasCompanion ? r.AssetName + " " + r.AssetSize + " " + r.AssetUrl : "none"));
-                        report.AppendLine("asset-url-ok " + (r.HasCompanion && Updates.AssetUrlOk(r.AssetUrl) ? "yes" : "no"));
+                        report.AppendLine("repo " + r.RepoPath);
+                        report.AppendLine("asset-url-ok " + (r.HasCompanion && Updates.AssetUrlOk(r.AssetUrl, r.RepoPath) ? "yes" : "no"));
                         report.AppendLine("digest " + (r.AssetDigest ?? "none"));
                         report.AppendLine("companion-newer " + (Versions.Compare(r.Version, mine) > 0 ? "yes" : "no"));
                         if (addon != null) report.AppendLine("addon-newer " + (Versions.Compare(r.Version, addon) > 0 ? "yes" : "no"));
