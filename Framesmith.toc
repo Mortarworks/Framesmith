@@ -7,7 +7,7 @@
 ## Version: 0.1.0
 ## Category: Development Tools
 ## X-License: MIT
-## X-Website: https://github.com/generalwrex/Framesmith
+## X-Website: https://github.com/Mortarworks/Framesmith
 ## IconTexture: Interface\AddOns\Framesmith\Media\Icon
 ## SavedVariables: FramesmithDB
 
