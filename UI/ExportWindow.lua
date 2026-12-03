@@ -14,7 +14,7 @@ local exportWin, importWin
 local TABS = {
   { "lua", "Lua file", "Paste it into one of your addon's .lua files. Change the names to your own if you like." },
   { "toc", "Addon: .toc", "A whole addon: make a folder in Interface\\AddOns named %s, save this as %s.toc in it..." },
-  { "addonlua", "Addon: .lua", "...and this as %s.lua next to it. /reload, then %s shows it." },
+  { "addonlua", "Addon: .lua", "...and this as %s.lua next to it. /reload, then %s shows it. (The companion also writes Design.lua: the design, for Import.)" },
   { "string", "Design string", "Share it anywhere: whoever pastes it into Framesmith's Import gets your design." },
 }
 
@@ -73,9 +73,14 @@ local function BuildExport()
   end, "Save for the Windows companion",
     "Keeps this export in Framesmith's saved data. The game writes saved data when you /reload or log out; then Framesmith Companion (a small Windows program) makes the addon folder for you. On the Addon tabs it saves the whole addon, otherwise the .lua file.")
   p.companion:SetPoint("LEFT", p.selectAll, "RIGHT", 6, 0)
+  p.toCode = SmallButton(p, "Open in code window", 150, function()
+    local text = p.box:GetText() or ""
+    ShowCode(text)
+  end, "Open in code window", "This code in the code window: edit it with colors and a live check, run it, or import its design back.")
+  p.toCode:SetPoint("BOTTOMRIGHT", -24, 12)
   p.saved = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   p.saved:SetPoint("LEFT", p.companion, "RIGHT", 8, 0)
-  p.saved:SetWidth(200)
+  p.saved:SetWidth(100)
   p.saved:SetJustifyH("LEFT")
   p.saved:SetWordWrap(false)
   p.which = "lua"

@@ -283,6 +283,7 @@ DEFAULT_SPOTS = {
   export = { "CENTER", "CENTER", 0, 0 },
   icons = { "CENTER", "CENTER", 120, 0 },
   settings = { "CENTER", "CENTER", 0, 0 },
+  code = { "CENTER", "CENTER", 0, 20 },
 }
 panels = {}
 

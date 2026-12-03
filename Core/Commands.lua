@@ -14,6 +14,7 @@ local HELP = {
   "/fsm template <name>  add a ready-made piece (settings, dialog, unitframe, actionbar, list, tabbed, tooltipbox)",
   "/fsm export [lua|addon|string]  the export window",
   "/fsm import  paste a design back in",
+  "/fsm code  the code window (colors, live check, lint, Run)",
   "/fsm undo, /fsm redo",
   "/fsm grid <size>  grid size (2 to 64)",
   "/fsm panels  put the panels back where they started",
@@ -43,13 +44,20 @@ local function FindType(q)
   end
 end
 
+---/fsm, the key binding and the minimap button: stop, or start (setup first time, then ask
+---about the last project once a session)
+function OpenFramesmith()
+  if designing then StopDesigning() return end
+  if MaybeShowSetup() then return end
+  if MaybeAskLast() then return end
+  StartDesigning()
+end
+
 function RunCommand(msg)
   msg = msg or ""
   local cmd, rest = msg:match("^%s*(%S*)%s*(.-)%s*$")
   cmd = (cmd or ""):lower()
-  if cmd == "" or cmd == "design" then
-    if not designing and MaybeShowSetup() then return end
-    ToggleDesigning()
+  if cmd == "" or cmd == "design" then OpenFramesmith()
   elseif cmd == "test" then ToggleTestMode()
   elseif cmd == "projects" or cmd == "project" then ToggleProjects()
   elseif cmd == "new" then
@@ -77,6 +85,7 @@ function RunCommand(msg)
     local which = ({ lua = "lua", addon = "toc", string = "string", share = "string" })[rest:lower()]
     ShowExport(which)
   elseif cmd == "import" then ShowImport()
+  elseif cmd == "code" then ToggleCode()
   elseif cmd == "undo" then Undo()
   elseif cmd == "redo" then Redo()
   elseif cmd == "grid" then
@@ -109,7 +118,7 @@ _G.BINDING_HEADER_FRAMESMITH = "Framesmith"
 _G.BINDING_NAME_FRAMESMITH_DESIGN = "Design (start or stop)"
 _G.BINDING_NAME_FRAMESMITH_TEST = "Test mode (start or stop)"
 _G.BINDING_NAME_FRAMESMITH_PROJECTS = "Projects"
-_G.FramesmithToggleDesign = function() Safely("design", function() if not designing and MaybeShowSetup() then return end ToggleDesigning() end) end
+_G.FramesmithToggleDesign = function() Safely("design", OpenFramesmith) end
 _G.FramesmithToggleTest = function() Safely("test", ToggleTestMode) end
 _G.FramesmithToggleProjects = function() Safely("projects", ToggleProjects) end
 

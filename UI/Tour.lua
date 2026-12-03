@@ -39,6 +39,8 @@ TOUR_STEPS = {
     text = "Try it for real: buttons click, checkboxes tick, tabs switch, windows drag and close. Escape comes back, everything as you designed it." },
   { title = "Export", target = Bar("export"),
     text = "Your design as clean Lua for your addon, as a whole starter addon, or as a string to share. Import reads any of them back." },
+  { title = "Code", target = Bar("code"),
+    text = "A Lua editor right in the game: colors, line numbers, and it checks your code as you type (nothing runs until you click Run). Export can open its code here." },
   { title = "Settings", target = Bar("settings"),
     text = "Simple or Advanced, Classic or Modern, and a switch for everything. /fsm help lists the commands." },
 }

@@ -55,10 +55,10 @@ local function Build()
   TipOn(p.search, "Search", "Type part of a name.")
   p.newB = SmallButton(p, "New", 70, function(self)
     local items = { { title = true, text = "Start a new project" },
-      { text = "Blank", func = function() CreateProject("My Design"); p.Refresh() end } }
+      { text = Settings().startFrame ~= false and "Blank (with a frame)" or "Blank", func = function() CreateProject("My Design"); p.Refresh() end } }
     for _, t in ipairs(TEMPLATES) do
       items[#items + 1] = { text = "With a " .. t.label:lower(), func = function()
-        CreateProject(t.label)
+        CreateProject(t.label, nil, true)
         AddTemplate(t.key, nil)
         p.Refresh()
       end }
@@ -159,6 +159,67 @@ local function Build()
   win = p
   return p
 end
+
+------------------------------------------------------------------------
+-- Starting Framesmith: open the last project, or a new one (asked once a session, setting askLast)
+------------------------------------------------------------------------
+local startWin
+askedLast = false
+
+local function BuildStart()
+  local s = Panel("FramesmithStart", { title = "Framesmith", w = 380, h = 196, key = "start", strata = "TOOLTIP" })
+  s.solid = true
+  SkinPanel(s)
+  CloseOnEscape(s)
+  s.text = s:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  s.text:SetPoint("TOPLEFT", 16, -32)
+  s.text:SetPoint("TOPRIGHT", -16, -32)
+  s.text:SetJustifyH("LEFT")
+  s.text:SetText("Pick up where you left off?")
+  s.info = s:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  s.info:SetPoint("TOPLEFT", s.text, "BOTTOMLEFT", 0, -6)
+  s.info:SetPoint("TOPRIGHT", s.text, "BOTTOMRIGHT", 0, -6)
+  s.info:SetJustifyH("LEFT")
+  s.open = SmallButton(s, "Open", 348, function()
+    s:Hide()
+    if db.current and db.projects[db.current] then OpenProject(db.current) end
+    StartDesigning()
+  end, nil, nil, 26)
+  s.open:SetPoint("TOPLEFT", 16, -82)
+  s.new = SmallButton(s, "New project", 172, function()
+    s:Hide()
+    CreateProject("My Design")
+    StartDesigning()
+  end, "New project", "A blank project (with a frame in it, if that's on in Settings).", 24)
+  s.new:SetPoint("TOPLEFT", s.open, "BOTTOMLEFT", 0, -6)
+  s.list = SmallButton(s, "All projects", 172, function()
+    s:Hide()
+    StartDesigning()
+    ToggleProjects()
+  end, nil, nil, 24)
+  s.list:SetPoint("LEFT", s.new, "RIGHT", 4, 0)
+  s.ask = ToggleRow(s, "askLast", "Ask every time I start", "Off: Framesmith just opens your last project.", nil, 348)
+  s.ask:SetPoint("BOTTOMLEFT", 16, 12)
+  startWin = s
+  return s
+end
+
+---Starting Framesmith: asks first when there's a last project (once a session). True when it asked.
+function MaybeAskLast()
+  if askedLast or Settings().askLast == false then return false end
+  local last = db.current and db.projects[db.current]
+  if not last then return false end
+  askedLast = true
+  local s = startWin or BuildStart()
+  s.open:SetText(("Open \"%s\""):format(last.name))
+  s.info:SetText(("%d elements, changed %s"):format(CountKeys(last.nodes), date("%Y-%m-%d %H:%M", last.modified or 0)))
+  s.ask:Refresh()
+  s:Show()
+  s:Raise()
+  ApplyTheme()
+  return true
+end
+function StartFrame() return startWin end
 
 function ToggleProjects()
   local p = win or Build()

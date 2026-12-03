@@ -50,7 +50,7 @@ local function Create()
     Safely("minimap button", function()
       if mouse == "RightButton" then OpenOptions()
       elseif IsShiftKeyDown() then ToggleProjects()
-      else ToggleDesigning() end
+      else OpenFramesmith() end
     end)
   end)
   button:SetScript("OnDragStart", function(self)

@@ -137,6 +137,18 @@ function DesignText(p)
   return Serialize(DesignTable(p), "  ")
 end
 
+---The design on its own, as a Lua file (an exported addon keeps it as Design.lua in its root;
+---the toc doesn't load it, Import reads it back)
+function DesignFile(p)
+  return table.concat({
+    "-- " .. p.name .. ": the Framesmith design of this addon.",
+    "-- The game doesn't load this file (it isn't in the .toc). Framesmith's Import reads it back,",
+    "-- so you can keep working on the design. Made with Framesmith " .. VERSION .. ".",
+    "return " .. DesignText(p),
+    "",
+  }, "\n")
+end
+
 function DesignBlock(p)
   local body = DesignText(p)
   local eq = ("="):rep(LongLevel(body))
@@ -238,7 +250,8 @@ function ExportAddon(p, opts)
     "",
   }, "\n")
   local fnName = "Create" .. TitleName(p.name, "Design")
-  local code = ExportLua(p, { style = "function", comments = opts.comments, design = opts.design, fnName = fnName, noCall = true })
+  -- the design goes in its own file (Design.lua), not at the bottom of the code
+  local code = ExportLua(p, { style = "function", comments = opts.comments, design = false, fnName = fnName, noCall = true })
   local lua = table.concat({
     "-- " .. p.name .. " (" .. name .. ")",
     "-- Made with Framesmith " .. VERSION .. ". /" .. slash .. " shows and hides it.",
@@ -271,7 +284,7 @@ function ExportAddon(p, opts)
     "end)",
     "",
   }, "\n")
-  return { folder = name, files = { [name .. ".toc"] = toc, [name .. ".lua"] = lua }, slash = "/" .. slash }
+  return { folder = name, files = { [name .. ".toc"] = toc, [name .. ".lua"] = lua, ["Design.lua"] = DesignFile(p) }, slash = "/" .. slash }
 end
 
 ---Keep an export in saved data for the Windows companion (it writes the files after you log out

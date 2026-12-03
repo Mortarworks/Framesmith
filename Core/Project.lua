@@ -53,13 +53,20 @@ function OpenProject(name)
   return true
 end
 
-function CreateProject(name, from)
+---A new project (a copy of from, or blank). A blank one starts with a Frame in it, picked
+---(setting startFrame), unless noStarter (a ready-made piece goes in instead).
+function CreateProject(name, from, noStarter)
   name = UniqueProjectName(name)
   local p = from and CopyDeep(from) or NewProjectTable(name)
   p.name = name
   p.created, p.modified = time(), time()
   db.projects[name] = p
   OpenProject(name)
+  if not from and not noStarter and Settings().startFrame ~= false then
+    local f = AddNode("Frame", nil)
+    f.name = UniqueName("mainFrame")
+    Select(f.id)
+  end
   return name
 end
 

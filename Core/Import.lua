@@ -19,6 +19,13 @@ end
 local function FindDesign(text)
   text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
   if text:sub(1, #SHARE_PREFIX) == SHARE_PREFIX then return text:sub(#SHARE_PREFIX + 1) end
+  -- an exported addon's Design.lua: comment lines, then return { ... }
+  local rest = text
+  while rest:match("^%-%-") and not rest:match("^%-%-%[=*%[") do
+    rest = (rest:match("^[^\n]*\n(.*)$") or ""):gsub("^%s+", "")
+  end
+  local returned = rest:match("^return%s*(%b{})%s*$")
+  if returned then return returned end
   local at = text:find(DESIGN_TAG, 1, true)
   if at then
     local open = text:sub(1, at - 1):match(".*%-%-%[(=*)%[%s*$")
@@ -31,7 +38,7 @@ local function FindDesign(text)
     return nil, "The design at the bottom is cut off. Copy all of it."
   end
   if text:sub(1, 1) == "{" then return text end
-  return nil, "No Framesmith design in that text. Paste exported code (with the design at its bottom) or a design string."
+  return nil, "No Framesmith design in that text. Paste exported code (with the design at its bottom), an addon's Design.lua, or a design string."
 end
 
 local function Num(v, default) return type(v) == "number" and v == v and v or default end

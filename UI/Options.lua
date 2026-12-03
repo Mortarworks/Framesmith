@@ -20,14 +20,21 @@ OPTIONS = {
   { "keys", "Keyboard shortcuts", "While designing: arrows move (Shift: a grid step), Delete, Ctrl+Z / Ctrl+Y, Ctrl+C / Ctrl+V, Ctrl+D duplicates, Ctrl+A picks everything, Escape unpicks. Off in combat." },
   { "testPrint", "Test mode says what you clicked", "In test mode, clicks, ticks and picks are said in chat." },
   { "confirmDelete", "Ask before deleting a project", "Deleting a project can't be undone." },
+  { "startFrame", "New projects start with a frame", "A new blank project has a Frame in it, picked, so you can start adding to it right away." },
+  { "askLast", "Ask to open the last project", "Starting Framesmith asks: open the last project, start a new one, or see them all. Once a session." },
   { "exportComments", "Comments in exported code", "A comment above each element saying what it is." },
   { "exportDesign", "Design at the bottom of exports", "The design as plain table text at the end of exported code, so Import reads it back." },
+  { "codeColors", "Code: colors", "Syntax colors in the code window." },
+  { "codeCheck", "Code: check while typing", "The code window compiles your code as you type (nothing runs) and lists problems under it." },
+  { "lintGlobals", "Lint: globals", "Warn about globals you set by accident (forgot local?) and names the game doesn't have (typos)." },
+  { "lintUnused", "Lint: unused locals", "Notes for locals you never use and locals that hide another one with the same name." },
+  { "lintFrames", "Lint: frames never placed", "Warn when a frame, texture or text is made but never given a SetPoint / SetAllPoints (it won't show)." },
   { "minimapButton", "Minimap button", "Click: design. Right-click: settings. Drag it around the minimap." },
   { "showErrors", "Errors in chat", "Also say errors in chat. They're always kept for /fsm bug." },
 }
 
 local function Build()
-  local p = Panel("FramesmithSettings", { title = "Framesmith Settings", w = 440, h = 560, key = "settings", strata = "TOOLTIP" })
+  local p = Panel("FramesmithSettings", { title = "Framesmith Settings", w = 440, h = 712, key = "settings", strata = "TOOLTIP" })
   p.solid = true
   SkinPanel(p)
   tinsert(UISpecialFrames, "FramesmithSettings")

@@ -18,6 +18,7 @@ Core\Types.lua
 Core\Project.lua
 Core\Export.lua
 Core\Import.lua
+Core\Lint.lua
 Core\Templates.lua
 UI\Theme.lua
 UI\Widgets.lua
@@ -31,6 +32,7 @@ UI\Tree.lua
 UI\Inspector.lua
 UI\Projects.lua
 UI\ExportWindow.lua
+UI\CodeWindow.lua
 UI\Options.lua
 UI\Minimap.lua
 UI\Tour.lua
