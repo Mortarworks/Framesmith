@@ -91,6 +91,7 @@ function FileMenu(owner)
   I("Settings", function() OpenOptions() end)
   I("Show me around", function() StartTour() end)
   I("Report a bug", function() ShowBugReport() end)
+  I("Reload (and come back here)", function() ReloadAndResume() end, "/reload, then Framesmith opens again just as it was.")
   I("Stop designing", function() StopDesigning() end, "Everything is saved as you go.")
   ShowMenu(owner, items)
 end
@@ -157,11 +158,13 @@ local function Build()
   F("import", "Import", 54, GOLD, function() ShowImport() end, "Import", "Paste exported code or a design string: it opens as a new project.")
   F("panels", "Panels", 54, GRAY, function(self) PanelsMenu(self) end, "Panels", "Show or hide the Toolbox, Elements, Properties and History, or put them back.")
   F("settings", "Settings", 62, GRAY, function() OpenOptions() end, "Settings", "Everything Framesmith can do differently.")
+  F("reload", "Reload", 54, { 0.4, 0.7, 1 }, function() ReloadAndResume() end, "Reload",
+    "Reloads the game's UI (your other addons pick up changes) and brings Framesmith back just as it was: the project, the open windows, what you picked, test mode.")
   F("help", "?", 24, GRAY, function() StartTour() end, "Show me around", "A short tour of the panels.")
   F("done", "Done", 50, RED, function() StopDesigning() end, "Done", "Stop designing. Everything is saved as you go.")
   b.groups = {
     { "file", "project" }, { "undo", "redo" }, { "snap", "grid", "align" }, { "test", "clean" },
-    { "logic", "code", "toc" }, { "export", "import" }, { "panels", "settings", "help" }, { "done" },
+    { "logic", "code", "toc" }, { "export", "import" }, { "panels", "settings", "reload", "help" }, { "done" },
   }
   b.seps = {}
   bar = b

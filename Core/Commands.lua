@@ -11,6 +11,7 @@ local HELP = {
   "/fsm live [stop]  run your addon for real right now, no /reload (stop takes it away)",
   "/fsm changes  what changed since the last export",
   "/fsm translate  the design's texts in other languages",
+  "/fsm reload  /reload and come back just as you were (project, windows, picks, test mode)",
   "/fsm events  watch the game's events live (click one: a box for it)",
   "/fsm sample [name]  open a sample project (showcase, slider, greeter, panel, settings, wait)",
   "/fsm projects  your designs: open, new, copy, rename, delete",
@@ -69,6 +70,7 @@ function RunCommand(msg)
   elseif cmd == "test" then ToggleTestMode()
   elseif cmd == "hide" or cmd == "clean" then ToggleCleanView()
   elseif cmd == "events" then ToggleEventWatch()
+  elseif cmd == "reload" or cmd == "rl" then ReloadAndResume()
   elseif cmd == "live" then
     if (rest or ""):lower() == "stop" then StopLive()
     else
