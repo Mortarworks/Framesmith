@@ -16,12 +16,15 @@ local LEFT_W = 400
 -- The fields, grouped the way you think about them
 local SECTIONS = {
   { "Basics", { "Title", "Notes", "Author", "Version", "Interface" } },
-  { "Your addon", { "Folder", "Slash", "IconTexture" } },
+  { "Your addon", { "Folder", "Slash", "IconTexture", "Shown", "Minimap", "Compartment" } },
   { "Saved data", { "SavedVariables", "SavedVariablesPerCharacter" } },
   { "In the AddOns list", { "Category", "X-License", "DefaultState" } },
-  { "Loading", { "Dependencies", "OptionalDeps", "LoadOnDemand" }, true },
-  { "Sites", { "X-Website", "X-Curse-Project-ID", "X-Wago-ID" }, true },
-  { "Anything else", { "Extra" }, true },
+  { "More saved data", { "SavedVariablesMachine" }, true },
+  { "AddOns list, more", { "Group", "IconAtlas" }, true },
+  { "Loading", { "Dependencies", "OptionalDeps", "LoadOnDemand", "LoadWith", "LoadManagers", "LoadFirst", "AllowLoad", "AllowLoadGameType", "OnlyBetaAndPTR" }, true },
+  { "Translations", { "TitleLocales", "NotesLocales", "X-Localizations" }, true },
+  { "Sites and credits", { "X-Website", "X-Curse-Project-ID", "X-Wago-ID", "X-WoWI-ID", "X-Email", "X-Credits", "X-Date" }, true },
+  { "Anything else", { "Files", "Extra" }, true },
 }
 
 local function Row(parent)
@@ -37,6 +40,8 @@ local function Row(parent)
   r.label:SetJustifyH("LEFT")
   r.label:SetWordWrap(false)
   r.field = TextField(r, 200, function(text) if r.commit then r.commit(text) end end)
+  -- the file and the card follow what you type, before Enter
+  r.field:HookScript("OnTextChanged", function(self, user) if user and r.onLive then Safely("toc live", r.onLive, self:GetText() or "") end end)
   r.field:SetPoint("LEFT", LABEL_W + 14, 0)
   r.field:SetPoint("RIGHT", -8, 0)
   r.icon = IconButton(r, 22, nil, function() if r.pick then r.pick() end end, "Pick an icon", "Opens the icon picker.")
@@ -153,6 +158,14 @@ local function Build()
     ShowCopyBox(TocValue(project, "Folder") .. ".toc", "Ctrl+A, Ctrl+C. Save it as " .. TocValue(project, "Folder") .. ".toc in the addon's folder.", BuildToc(project))
   end, "Copy", "The .toc in a box to copy.", 20)
   w.copy:SetPoint("TOPRIGHT", -16, -28)
+  -- type the .toc by hand: the file turns into a text box; Apply reads it back into the fields
+  w.editB = SmallButton(w, "Edit", 64, function()
+    if w.typing then w.ApplyTyped() else w.StartTyping() end
+  end, "Edit the .toc as text", "Type or paste a whole .toc. Apply reads it back into the fields (lines it doesn't know go to More lines, extra files to More files).", 20)
+  w.editB:SetPoint("RIGHT", w.copy, "LEFT", -4, 0)
+  w.cancelB = SmallButton(w, CANCEL or "Cancel", 64, function() w.StopTyping() end, nil, nil, 20)
+  w.cancelB:SetPoint("RIGHT", w.editB, "LEFT", -4, 0)
+  w.cancelB:Hide()
   local file = CreateFrame("Frame", nil, w, BackdropTemplateMixin and "BackdropTemplate" or nil)
   file:SetPoint("TOPLEFT", LEFT_W + 36, -54)
   file:SetPoint("BOTTOMRIGHT", -14, 14)
@@ -186,6 +199,46 @@ local function Build()
   w.fileText:SetJustifyV("TOP")
   w.fileText:SetWordWrap(false)
   w.fileContent = fcontent
+  -- the typing box (over the file while editing)
+  local tscroll = CreateFrame("ScrollFrame", nil, file, "UIPanelScrollFrameTemplate")
+  tscroll:SetPoint("TOPLEFT", 8, -8)
+  tscroll:SetPoint("BOTTOMRIGHT", -26, 8)
+  local tbox = CreateFrame("EditBox", nil, tscroll)
+  tbox:SetMultiLine(true)
+  tbox:SetAutoFocus(false)
+  tbox:SetFontObject("ChatFontNormal")
+  tbox:SetWidth(300)
+  tbox:SetMaxLetters(0)
+  tbox:SetScript("OnEscapePressed", function() w.StopTyping() end)
+  tscroll:SetScrollChild(tbox)
+  tscroll:HookScript("OnSizeChanged", function(_, sw) if sw and sw > 0 then tbox:SetWidth(sw) end end)
+  tscroll:EnableMouse(true)
+  tscroll:SetScript("OnMouseDown", function() tbox:SetFocus() end)
+  tscroll:Hide()
+  w.typeScroll, w.typeBox = tscroll, tbox
+
+  function w.StartTyping()
+    w.typing = true
+    tbox:SetText(BuildToc(project))
+    fscroll:Hide()
+    tscroll:Show()
+    w.editB:SetText("|cff40ff40Apply|r")
+    w.cancelB:Show()
+    tbox:SetFocus()
+  end
+  function w.StopTyping()
+    w.typing = nil
+    tbox:ClearFocus()
+    tscroll:Hide()
+    fscroll:Show()
+    w.editB:SetText("Edit")
+    w.cancelB:Hide()
+  end
+  function w.ApplyTyped()
+    ParseTocText(project, tbox:GetText() or "")
+    w.StopTyping()
+    w.Refresh()
+  end
 
   local function Heading2(i, text)
     local h = w.heads[i]
@@ -237,6 +290,7 @@ local function Build()
           r.field:SetPoint("LEFT", LABEL_W + (f.kind == "texture" and 38 or 14), 0)
           r.field:SetPoint("RIGHT", -8, 0)
           r.commit = function(text) SetTocValue(project, f.key, f.kind == "texture" and (tonumber(text) or text) or text); w.Refresh() end
+          r.onLive = function(text) w.Preview(f.key, text) end
           r.pick = function() ShowIconPicker(function(tex) SetTocValue(project, f.key, tex); w.Refresh() end, v ~= "" and v or nil) end
           r.click = function(owner)
             if f.kind == "bool" then SetTocValue(project, f.key, not v); w.Refresh() return end
@@ -272,7 +326,25 @@ local function Build()
     for k = i + 1, #w.rows do w.rows[k]:Hide() end
     for k = hi + 1, #w.heads do w.heads[k]:Hide() end
     content:SetHeight(y + 6)
-    -- the file
+    w.RenderFile()
+  end
+
+  -- the card and the file, from the project's toc (Preview: with one field as typed, not saved yet)
+  function w.Preview(key, text)
+    project.toc = project.toc or {}
+    local had, old = project.toc[key] ~= nil, project.toc[key]
+    project.toc[key] = text
+    local ok, err = pcall(w.RenderFile)
+    if had then project.toc[key] = old else project.toc[key] = nil end
+    if not ok then error(err, 0) end
+  end
+
+  function w.RenderFile()
+    card.title:SetText(TocValue(project, "Title") or "")
+    card.notes:SetText(TocValue(project, "Notes") or "")
+    local ver = TocValue(project, "Version") or ""
+    card.meta:SetText(("Version %s  ·  by %s  ·  %s"):format(ver ~= "" and ver or "?", TocValue(project, "Author") or "?",
+      (TocValue(project, "Category") or "") ~= "" and TocValue(project, "Category") or "no category"))
     local folder = TocValue(project, "Folder")
     w.fileHead:SetText(folder .. ".toc")
     local colored, count = ColoredToc(BuildToc(project))
@@ -288,6 +360,7 @@ local function Build()
     w.fileContent:SetHeight(math.max(40, count * lineH + 10))
   end
   w:HookScript("OnShow", w.Refresh)
+  w:HookScript("OnHide", function() if w.typing then w.StopTyping() end end)
   OnChanged(function(what) if what ~= "drag" and what ~= "select" and w:IsShown() then w.Refresh() end end)
   win = w
   return w

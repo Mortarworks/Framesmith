@@ -18,8 +18,8 @@ LOGIC_KINDS = {}
 LOGIC_ORDER = {}
 local function K(t) LOGIC_KINDS[t.key] = t; LOGIC_ORDER[#LOGIC_ORDER + 1] = t.key end
 
-local CLICKABLE = { Button = true, Checkbox = true }
-local CHANGES = { Checkbox = true, Slider = true, EditBox = true, Dropdown = true }
+local CLICKABLE = { Button = true, Checkbox = true, ScrollFrame = true }
+local CHANGES = { Checkbox = true, Slider = true, EditBox = true, Dropdown = true, ScrollFrame = true }
 local ANY = nil
 local TEXTY = { Label = true, Button = true, EditBox = true, Checkbox = true, Window = true }
 local VALUED = { StatusBar = true, Slider = true }
@@ -61,6 +61,103 @@ K({ key = "ifchecked", group = "If", label = "If Checked", lua = "if {el}:GetChe
 K({ key = "ifshown", group = "If", label = "If Shown", lua = "if {el}:IsShown() then ... else ... end", element = ANY, branch = true, color = IF,
   say = "If {el} is shown", tip = "Goes on down the yes cable if it's showing, the no cable if not." })
 
+-- more events: the game's own events, a timer
+K({ key = "gameevent", group = "When", label = "On Game Event", lua = "frame:RegisterEvent(\"{text}\")", event = true, text = "PLAYER_LEVEL_UP", color = WHEN,
+  say = "When the game says {text}", tip = "Starts on a game event (leveling up, entering combat, bags changing...). {value} is the event's first value (the new level, say), {args} all of them." })
+K({ key = "every", group = "When", label = "Every N Seconds", lua = "C_Timer.NewTicker({number}, ...)", event = true, number = 1, color = WHEN,
+  say = "Every {number}s", tip = "Starts over and over (live displays: health, gold, the time...)." })
+-- variables and saved data
+local VARS = { 0.85, 0.7, 0.25 }
+K({ key = "setvar", group = "Do", label = "Set Variable", lua = "vars.{key} = {text}", key0 = "count", text = "0", color = VARS,
+  say = "Set {key} to {text}", tip = "A value the other boxes can use as {var.name}. Text can use {value}, {var.x}, {player.level}..." })
+K({ key = "addvar", group = "Do", label = "Add to Variable", lua = "vars.{key} = vars.{key} + {number}", key0 = "count", number = 1, color = VARS,
+  say = "Add {number} to {key}", tip = "Counts up (or down with a minus number). Starts from 0." })
+K({ key = "save", group = "Do", label = "Save Value", lua = "{saved}.{key} = {text}", key0 = "setting", text = "{value}", color = VARS,
+  say = "Save {text} as {key}", tip = "Kept between sessions (the addon's saved data from the .toc). Read it back with Load Value or {saved.name}." })
+K({ key = "restore", group = "Do", label = "Load Value", lua = "{el}: set from {saved}.{key}", key0 = "setting", element = { Slider = true, Checkbox = true, EditBox = true, Label = true, StatusBar = true, Dropdown = true, Button = true }, color = VARS,
+  say = "Load {key} into {el}", tip = "Puts a saved value back: a slider's number, a checkbox's tick, a text box's text..." })
+K({ key = "sendchat", group = "Do", label = "Send Chat", lua = "SendChatMessage({text}, \"{op}\")", text = "Hello!", op0 = "SAY", color = DO,
+  say = "Send {text} to {op}", tip = "Says it in a chat channel (say, party, guild...). Test mode only shows what it would send." })
+-- a general check
+K({ key = "ifvalue", group = "If", label = "If Value Is", lua = "if {text} {op} {cmp} then", text = "{value}", op0 = "is", cmp0 = "", branch = true, color = IF,
+  say = "If {text} {op} {cmp}", tip = "Compares two values (numbers as numbers): is, is not, contains, more / less than, is empty. Slash command words, slider numbers, variables..." })
+
+LOGIC_OPS = { "is", "is not", "contains", ">", "<", ">=", "<=", "is empty" }
+CHAT_CHANNELS = { "SAY", "YELL", "PARTY", "RAID", "GUILD", "OFFICER", "EMOTE", "INSTANCE_CHAT" }
+-- game events to pick from (any other can be typed)
+GAME_EVENTS = {
+  { "PLAYER_LOGIN", "you log in (once)" }, { "PLAYER_ENTERING_WORLD", "log in, reload, loading screens" },
+  { "PLAYER_LEVEL_UP", "you level up ({value} = new level)" }, { "PLAYER_REGEN_DISABLED", "combat starts" },
+  { "PLAYER_REGEN_ENABLED", "combat ends" }, { "PLAYER_DEAD", "you die" }, { "PLAYER_ALIVE", "you're back" },
+  { "PLAYER_TARGET_CHANGED", "your target changes" }, { "UNIT_HEALTH", "someone's health changes ({value} = unit)" },
+  { "PLAYER_MONEY", "your gold changes" }, { "BAG_UPDATE", "your bags change" }, { "ZONE_CHANGED_NEW_AREA", "new zone" },
+  { "ZONE_CHANGED", "new sub zone" }, { "GROUP_ROSTER_UPDATE", "your group changes" }, { "CHAT_MSG_SAY", "someone says something ({value} = text)" },
+  { "CHAT_MSG_GUILD", "guild chat ({value} = text)" }, { "CHAT_MSG_PARTY", "party chat ({value} = text)" },
+  { "CHAT_MSG_WHISPER", "a whisper ({value} = text)" }, { "MAIL_SHOW", "the mailbox opens" }, { "MERCHANT_SHOW", "a vendor opens" },
+  { "BANKFRAME_OPENED", "the bank opens" }, { "LOOT_OPENED", "the loot window opens" }, { "QUEST_ACCEPTED", "you take a quest" },
+  { "QUEST_TURNED_IN", "you hand in a quest" }, { "ACHIEVEMENT_EARNED", "an achievement" }, { "UPDATE_INSTANCE_INFO", "instance info updates" },
+}
+
+-- game info for text: {player.name}, {zone}... (what it is in test mode, and the Lua in the export)
+GAME_TOKENS = {
+  ["player.name"] = { function() return UnitName("player") or "" end, "(UnitName(\"player\") or \"\")" },
+  ["player.level"] = { function() return UnitLevel("player") or 0 end, "UnitLevel(\"player\")" },
+  ["player.health"] = { function() return UnitHealth("player") or 0 end, "UnitHealth(\"player\")" },
+  ["player.healthmax"] = { function() return UnitHealthMax("player") or 0 end, "UnitHealthMax(\"player\")" },
+  ["player.power"] = { function() return UnitPower("player") or 0 end, "UnitPower(\"player\")" },
+  ["player.class"] = { function() return (UnitClass("player")) or "" end, "(UnitClass(\"player\"))" },
+  ["player.race"] = { function() return (UnitRace("player")) or "" end, "(UnitRace(\"player\"))" },
+  ["target.name"] = { function() return UnitName("target") or "" end, "(UnitName(\"target\") or \"\")" },
+  ["target.level"] = { function() return UnitLevel("target") or 0 end, "UnitLevel(\"target\")" },
+  ["target.health"] = { function() return UnitHealth("target") or 0 end, "UnitHealth(\"target\")" },
+  ["zone"] = { function() return GetZoneText and GetZoneText() or "" end, "GetZoneText()" },
+  ["subzone"] = { function() return GetSubZoneText and GetSubZoneText() or "" end, "GetSubZoneText()" },
+  ["realm"] = { function() return GetRealmName and GetRealmName() or "" end, "GetRealmName()" },
+  ["gold"] = { function() return math.floor((GetMoney and GetMoney() or 0) / 10000) end, "math.floor(GetMoney() / 10000)" },
+  ["time"] = { function() return date("%H:%M") end, "date(\"%H:%M\")" },
+  ["date"] = { function() return date("%Y-%m-%d") end, "date(\"%Y-%m-%d\")" },
+  ["fps"] = { function() return math.floor(GetFramerate and GetFramerate() or 0) end, "math.floor(GetFramerate())" },
+}
+GAME_TOKEN_ORDER = { "player.name", "player.level", "player.health", "player.healthmax", "player.power", "player.class",
+  "player.race", "target.name", "target.level", "target.health", "zone", "subzone", "realm", "gold", "time", "date", "fps" }
+
+---Compare two values the way If Value Is does (numbers as numbers, text without case)
+function LogicCompare(a, op, b)
+  if op == "is empty" then return a == nil or tostring(a):gsub("%s", "") == "" end
+  local x, y = tonumber(a), tonumber(b)
+  if op == ">" or op == "<" or op == ">=" or op == "<=" then
+    if not (x and y) then return false end
+    if op == ">" then return x > y elseif op == "<" then return x < y elseif op == ">=" then return x >= y end
+    return x <= y
+  end
+  local sa, sb = tostring(a or ""):lower():gsub("^%s+", ""):gsub("%s+$", ""), tostring(b or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  if x and y then sa, sb = tostring(x), tostring(y) end
+  if op == "contains" then return sa:find(sb, 1, true) ~= nil end
+  if op == "is not" then return sa ~= sb end
+  return sa == sb
+end
+
+-- the exported twin of LogicCompare (added to the code when an If Value Is box is used)
+EXPORT_HELPERS = EXPORT_HELPERS or {}
+EXPORT_HELPERS.Compare = table.concat({
+  "-- If Value Is: numbers as numbers, text without case",
+  "local function Compare(a, op, b)",
+  "  if op == \"is empty\" then return a == nil or tostring(a):gsub(\"%s\", \"\") == \"\" end",
+  "  local x, y = tonumber(a), tonumber(b)",
+  "  if op == \">\" or op == \"<\" or op == \">=\" or op == \"<=\" then",
+  "    if not (x and y) then return false end",
+  "    if op == \">\" then return x > y elseif op == \"<\" then return x < y elseif op == \">=\" then return x >= y end",
+  "    return x <= y",
+  "  end",
+  "  local sa, sb = strtrim(tostring(a or \"\")):lower(), strtrim(tostring(b or \"\")):lower()",
+  "  if x and y then sa, sb = tostring(x), tostring(y) end",
+  "  if op == \"contains\" then return sa:find(sb, 1, true) ~= nil end",
+  "  if op == \"is not\" then return sa ~= sb end",
+  "  return sa == sb",
+  "end",
+  "",
+}, "\n")
+
 ---How a box reads, as a sentence ("When okay is clicked", "Change scaleShown's text to ...").
 ---plain = no color codes (for code comments); otherwise element names gold, values white, missing red.
 function LogicSentence(box, plain)
@@ -75,7 +172,11 @@ function LogicSentence(box, plain)
     number = C("ffffff", tostring(v.number or 0)),
     bool = v.bool == false and "Uncheck" or "Check",
     code = C("ffffff", ((v.code or ""):gsub("\n", " "):sub(1, 36))),
+    key = C("ffd860", tostring(v.key or "?")),
+    op = C("80c0ff", tostring(v.op or "is")),
+    cmp = C("ffffff", "\"" .. (tostring(v.cmp or ""):gsub("|", "||")) .. "\""),
   }
+  if box.kind == "ifvalue" and v.op == "is empty" then fill.cmp = "" end
   return ((k.say or k.label):gsub("{(%w+)}", function(key) return fill[key] end))
 end
 
@@ -87,13 +188,17 @@ function LogicLuaHint(box)
   local el = v.element and Node(v.element)
   if box.kind == "changed" and el then
     local script = (el.type == "Slider" and "OnValueChanged") or (el.type == "EditBox" and "OnEnterPressed")
-      or (el.type == "Dropdown" and "OnPick") or "OnClick"
+      or ((el.type == "Dropdown" or el.type == "ScrollFrame") and "OnPick") or "OnClick"
     return script == "OnPick" and (el.name .. ".OnPick = function(choice) ...") or (el.name .. ":HookScript(\"" .. script .. "\", ...)")
   end
   return (k.lua:gsub("{(%w+)}", function(key)
     if key == "el" then return el and el.name or "?" end
     if key == "text" then return "\"" .. tostring(v.text or "") .. "\"" end
     if key == "number" then return tostring(v.number or 0) end
+    if key == "key" then return tostring(v.key or "?") end
+    if key == "op" then return tostring(v.op or "") end
+    if key == "cmp" then return "\"" .. tostring(v.cmp or "") .. "\"" end
+    if key == "saved" then return SavedVarName(project) end
   end))
 end
 
@@ -104,6 +209,13 @@ function LogicOuts(kind)
   return { "out" }
 end
 function LogicHasIn(kind) local k = LOGIC_KINDS[kind] return k and not k.event end
+
+---The saved data table the logic's Save / Load Value use: the first SavedVariables in the .toc
+function SavedVarName(p)
+  p = p or project
+  local first = p and TocValue and tostring(TocValue(p, "SavedVariables") or ""):match("[%a_][%w_]*")
+  return first or ((p and TitleName(p.name, "MyAddon") or "MyAddon") .. "DB")
+end
 
 function Graph(p)
   p = p or project
@@ -129,6 +241,9 @@ function LogicAddBox(kind, x, y, values)
     if k.number then box.v.number = k.number end
     if k.bool then box.v.bool = true end
     if k.code then box.v.code = k.code end
+    if k.key0 then box.v.key = k.key0 end
+    if k.op0 then box.v.op = k.op0 end
+    if k.cmp0 then box.v.cmp = k.cmp0 end
     for key, val in pairs(values or {}) do box.v[key] = val end
     g.boxes[id] = box
   end)
@@ -200,7 +315,7 @@ function CleanGraph(t)
       local v = {}
       for key, val in pairs(type(b.v) == "table" and b.v or {}) do
         if (key == "element" or key == "number") and type(val) == "number" then v[key] = val
-        elseif (key == "text" or key == "code") and type(val) == "string" then v[key] = val
+        elseif (key == "text" or key == "code" or key == "key" or key == "op" or key == "cmp") and type(val) == "string" then v[key] = val
         elseif key == "bool" and type(val) == "boolean" then v[key] = val end
       end
       g.boxes[id] = { id = id, kind = b.kind, x = tonumber(b.x) or 0, y = tonumber(b.y) or 0, v = v }
@@ -237,6 +352,7 @@ function LogicValueOf(node)
   elseif t == "Checkbox" then return f:GetChecked() and "on" or "off"
   elseif t == "EditBox" then return f:GetText() or ""
   elseif t == "Dropdown" then local v = rawget(f, "value") return v and v:GetText() or ""
+  elseif t == "ScrollFrame" then return tostring(rawget(f, "picked") or "")
   else
     local fs = rawget(f, "fs") or rawget(f, "label") or rawget(f, "titleText")
     if fs and fs.GetText then return fs:GetText() or "" end
@@ -248,12 +364,50 @@ local function NodeByName(name)
   for _, n in pairs(project and project.nodes or {}) do if n.name == name then return n end end
 end
 
----{value} = the element that started the chain, {name} = that element's value; others stay as typed
-function LogicFill(text, srcId)
-  return (tostring(text or ""):gsub("{([%w_]+)}", function(key)
-    local n = key == "value" and srcId and Node(srcId) or NodeByName(key)
+-- test mode's variables (fresh each test) and saved data (kept, like the real thing, per project)
+LOGIC_VARS = {}
+function LogicTestSaved()
+  db.testSaved = db.testSaved or {}
+  local key = project and project.name or "?"
+  db.testSaved[key] = db.testSaved[key] or {}
+  return db.testSaved[key]
+end
+
+-- what started a chain: an element id, or { value = ..., args = ... } (a slash command's words,
+-- a game event's values)
+local function SourceValue(src)
+  if type(src) == "table" then return src.value, src.args end
+  if src and Node(src) then return LogicValueOf(Node(src)), nil end
+  return nil, nil
+end
+
+---Fill in {value}, {args}, {var.name}, {saved.name}, {player.name} (and the other game info),
+---{elementName}; anything else stays as typed
+function LogicFill(text, src)
+  return (tostring(text or ""):gsub("{([%w_%.]+)}", function(key)
+    if key == "value" then local v = SourceValue(src) return v ~= nil and tostring(v) or "" end
+    if key == "args" then local _, a = SourceValue(src) return tostring(a or "") end
+    local var = key:match("^var%.(.+)$")
+    if var then return tostring(LOGIC_VARS[var] or "") end
+    local sv = key:match("^saved%.(.+)$")
+    if sv then local v = LogicTestSaved()[sv] return v ~= nil and tostring(v) or "" end
+    if GAME_TOKENS[key] then local ok, v = pcall(GAME_TOKENS[key][1]) return ok and tostring(v) or "" end
+    local n = NodeByName(key)
     if n then return LogicValueOf(n) end
   end))
+end
+
+-- put a value into an element (Load Value)
+local function PutValue(node, f, value)
+  local t = node.type
+  if value == nil then return end
+  if (t == "Slider" or t == "StatusBar") and f.SetValue then f:SetValue(tonumber(value) or 0)
+  elseif t == "Checkbox" and f.SetChecked then f:SetChecked(value == true or value == "on" or value == "true" or value == 1)
+  elseif t == "Dropdown" then local fs = rawget(f, "value") if fs then fs:SetText(tostring(value)) end
+  else
+    local target = rawget(f, "fs") or rawget(f, "label") or rawget(f, "titleText") or f
+    if target.SetText then target:SetText(tostring(value)) end
+  end
 end
 
 -- run a chain from box (following its cables); depth guards against loops; src = the element
@@ -274,6 +428,17 @@ function LogicRunFrom(g, box, depth, src)
     local target = rawget(f, "fs") or rawget(f, "label") or rawget(f, "titleText") or f
     if target.SetText then target:SetText(LogicFill(v.text, src)) end
   elseif k == "print" then Print("|cff40ff40[Test]|r " .. LogicFill(v.text, src))
+  elseif k == "setvar" and v.key then
+    local val = LogicFill(v.text, src)
+    LOGIC_VARS[v.key] = tonumber(val) or val
+  elseif k == "addvar" and v.key then
+    LOGIC_VARS[v.key] = (tonumber(LOGIC_VARS[v.key]) or 0) + (tonumber(v.number) or 0)
+  elseif k == "save" and v.key then
+    local val = LogicFill(v.text, src)
+    LogicTestSaved()[v.key] = tonumber(val) or val
+  elseif k == "restore" and f and v.key then PutValue(el, f, LogicTestSaved()[v.key])
+  elseif k == "sendchat" then
+    Print("|cff40ff40[Test]|r would send to " .. tostring(v.op or "SAY") .. ": " .. LogicFill(v.text, src))
   elseif k == "sound" then if PlaySound then pcall(PlaySound, tonumber(v.number) or 856) end
   elseif k == "setvalue" and f and f.SetValue then f:SetValue(tonumber(v.number) or 0)
   elseif k == "check" and f and f.SetChecked then f:SetChecked(v.bool and true or false)
@@ -299,24 +464,115 @@ function LogicRunFrom(g, box, depth, src)
     end
     if fn then local ok, e = pcall(fn) if not ok then Print("|cffff5555Run Lua box:|r " .. tostring(e)) end
     else Print("|cffff5555Run Lua box doesn't compile:|r " .. tostring(err)) end
-  elseif k == "ifchecked" or k == "ifshown" then
+  elseif k == "ifchecked" or k == "ifshown" or k == "ifvalue" then
     local yes
     if k == "ifchecked" then yes = f and f.GetChecked and f:GetChecked() and true or false
-    else yes = f and f:IsShown() and true or false end
+    elseif k == "ifshown" then yes = f and f:IsShown() and true or false
+    else yes = LogicCompare(LogicFill(v.text, src), v.op or "is", LogicFill(v.cmp, src)) end
     return LogicRunFrom(g, LogicNext(g, box.id, yes and "yes" or "no"), depth + 1, src)
   end
   return LogicRunFrom(g, nextBox, depth + 1, src)
 end
 
----Something happened in test mode: run every chain that starts there
-function LogicFire(event, elementId)
+---Something happened in test mode: run every chain that starts there. src: the element (id), or
+---{ value, args } for a slash command / game event
+function LogicFire(event, elementId, src)
   if not (TestMode() and project and project.graph) then return end
   local g = project.graph
   for _, box in pairs(g.boxes) do
-    if box.kind == event and (event == "load" or event == "slash" or box.v.element == elementId) then
-      Safely("logic " .. event, LogicRunFrom, g, LogicNext(g, box.id, "out"), 0, elementId)
+    if box.kind == event and (event == "load" or box.v.element == elementId) then
+      Safely("logic " .. event, LogicRunFrom, g, LogicNext(g, box.id, "out"), 0, src or elementId)
     end
   end
+end
+
+---Run one event box's chain (a slash command's Run in the Logic window, a game event, a timer)
+function LogicRunBox(id, src)
+  local g = project and project.graph
+  local box = g and g.boxes[id]
+  if not box then return end
+  Safely("logic run", LogicRunFrom, g, LogicNext(g, box.id, "out"), 0, src)
+end
+
+-- while testing: the game events and timers the logic listens to, for real
+local runtime = { tickers = {} }
+function LogicStartRuntime()
+  LogicStopRuntime()
+  LOGIC_VARS = {}
+  local g = project and project.graph
+  if not g then return end
+  runtime.frame = runtime.frame or CreateFrame("Frame")
+  local wanted = {}
+  for id, box in pairs(g.boxes) do
+    if box.kind == "gameevent" and box.v.text and box.v.text ~= "" then
+      local ev = box.v.text:upper()
+      wanted[ev] = wanted[ev] or {}
+      table.insert(wanted[ev], id)
+    elseif box.kind == "every" then
+      local secs = math.max(0.1, tonumber(box.v.number) or 1)
+      runtime.tickers[#runtime.tickers + 1] = C_Timer.NewTicker(secs, function()
+        if TestMode() then LogicRunBox(id, nil) end
+      end)
+    end
+  end
+  -- slash commands, registered for real while testing (gone again after)
+  runtime.slashes = {}
+  local n = 0
+  for id, box in pairs(g.boxes) do
+    if box.kind == "slash" and box.v.text and box.v.text ~= "" then
+      n = n + 1
+      local key = "FRAMESMITHTEST" .. n
+      local cmd = box.v.text:sub(1, 1) == "/" and box.v.text:lower() or ("/" .. box.v.text:lower())
+      _G["SLASH_" .. key .. "1"] = cmd
+      SlashCmdList[key] = function(msg) LogicRunBox(id, { value = strtrim and strtrim(msg or "") or (msg or ""), args = msg or "" }) end
+      runtime.slashes[#runtime.slashes + 1] = { key = key, cmd = cmd }
+    end
+  end
+  runtime.events = wanted
+  for ev in pairs(wanted) do
+    local ok = pcall(runtime.frame.RegisterEvent, runtime.frame, ev)
+    if not ok then Print("|cffff5555Logic:|r " .. ev .. " isn't a game event (On Game Event box).") end
+  end
+  runtime.frame:SetScript("OnEvent", function(_, ev, ...)
+    if not TestMode() then return end
+    local parts = {}
+    for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
+    local src = { value = (...) ~= nil and tostring((...)) or "", args = table.concat(parts, " ") }
+    for _, id in ipairs(runtime.events and runtime.events[ev] or {}) do LogicRunBox(id, src) end
+  end)
+end
+
+function LogicRuntimeFrame() return runtime.frame end
+
+function LogicStopRuntime()
+  if runtime.frame then runtime.frame:UnregisterAllEvents() end
+  for _, sc in ipairs(runtime.slashes or {}) do
+    SlashCmdList[sc.key] = nil
+    _G["SLASH_" .. sc.key .. "1"] = nil
+    if hash_SlashCmdList then hash_SlashCmdList[sc.cmd:upper()] = nil end
+  end
+  runtime.slashes = {}
+  for _, t in ipairs(runtime.tickers) do if t.Cancel then t:Cancel() end end
+  runtime.tickers = {}
+end
+
+---A slash command typed while testing ("/showcase hide"): the box with that command runs, with
+---the words after it as {value}. Returns true when one matched.
+function LogicTrySlash(msg)
+  local g = project and project.graph
+  if not (TestMode() and g) then return false end
+  local cmd, rest = tostring(msg or ""):match("^%s*(/?%S+)%s*(.-)%s*$")
+  if not cmd then return false end
+  if cmd:sub(1, 1) ~= "/" then cmd = "/" .. cmd end
+  local hit = false
+  for id, box in pairs(g.boxes) do
+    if box.kind == "slash" then
+      local c = tostring(box.v.text or ""):lower()
+      if c:sub(1, 1) ~= "/" then c = "/" .. c end
+      if c == cmd:lower() then hit = true; LogicRunBox(id, { value = rest, args = rest }) end
+    end
+  end
+  return hit
 end
 
 ------------------------------------------------------------------------
@@ -334,27 +590,62 @@ local function ValueExpr(ctx, node)
   elseif t == "Checkbox" then return "(" .. var .. ":GetChecked() and \"on\" or \"off\")"
   elseif t == "EditBox" then return var .. ":GetText()"
   elseif t == "Dropdown" then return var .. ".value:GetText()"
+  elseif t == "ScrollFrame" then return "(" .. var .. ".picked or \"\")"
   elseif t == "Label" or t == "Button" then return var .. ":GetText()"
   end
   return "\"\""
 end
 
----Text with {value} / {name} in it as a Lua expression ("Volume: " .. math.floor(volume:GetValue() + 0.5))
+-- {key} as Lua (nil: stays as typed). src: the element that started the chain, or
+-- { expr = "...", args = "..." } (a slash command's msg, a game event's values)
+local function TokenExpr(ctx, key, src)
+  if key == "value" then
+    if type(src) == "table" and src.expr then
+      if src.expr == "value" then ctx.usesEventValue = true end
+      return "tostring(" .. src.expr .. " or \"\")"
+    end
+    if type(src) == "table" and src.type then return ValueExpr(ctx, src) end
+    return "\"\""
+  end
+  if key == "args" then
+    if type(src) == "table" and src.args == "args" then ctx.usesEventArgs = true end
+    return (type(src) == "table" and src.args) and ("tostring(" .. src.args .. " or \"\")") or "\"\""
+  end
+  local var = key:match("^var%.([%w_]+)$")
+  if var then ctx.usesVars = true return "tostring(vars." .. var .. " or \"\")" end
+  local sv = key:match("^saved%.([%w_]+)$")
+  if sv then ctx.usesSaved = true return "tostring(" .. SavedVarName(ctx.p) .. "." .. sv .. " or \"\")" end
+  if GAME_TOKENS[key] then return GAME_TOKENS[key][2] end
+  local n = NodeByName(key)
+  if n then return ValueExpr(ctx, n) end
+end
+
+---Text with {value} / {name} / {player.level}... in it as a Lua expression
+---("Volume: " .. math.floor(volume:GetValue() + 0.5))
 local function TextExpr(ctx, text, src)
   text = tostring(text or "")
   local parts, pos = {}, 1
-  for s, key, e in text:gmatch("(){([%w_]+)}()") do
-    local n = key == "value" and src or NodeByName(key)
-    if n then
+  for s, key, e in text:gmatch("(){([%w_%.]+)}()") do
+    local expr = TokenExpr(ctx, key, src)
+    if expr then
       if s > pos then parts[#parts + 1] = Quote(text:sub(pos, s - 1)) end
-      local expr = ValueExpr(ctx, n)
-      parts[#parts + 1] = (expr:find("^%(") or expr:find(":GetText%(%)$")) and expr or ("tostring(" .. expr .. ")")
+      parts[#parts + 1] = (expr:find("^%(") or expr:find(":GetText%(%)$") or expr:find("^tostring%(") or expr == "\"\"") and expr or ("tostring(" .. expr .. ")")
       pos = e
     end
   end
   if #parts == 0 then return Quote(text) end
   if pos <= #text then parts[#parts + 1] = Quote(text:sub(pos)) end
   return table.concat(parts, " .. ")
+end
+
+-- a value to store: a plain number stays a number, anything else is the text
+local function StoreExpr(ctx, text, src)
+  text = tostring(text or "")
+  if tonumber(text) then return text end
+  local only = text:match("^{([%w_%.]+)}$")
+  local e = TextExpr(ctx, text, src)
+  if only then return "(tonumber(" .. e .. ") or " .. e .. ")" end
+  return e
 end
 
 local function Statements(ctx, g, box, indent, depth, out, src)
@@ -376,6 +667,28 @@ local function Statements(ctx, g, box, indent, depth, out, src)
       L((Prop(el, "template") == "BasicFrameTemplateWithInset" and (var .. ".TitleText:SetText(") or (var .. ":SetTitle(")) .. tx .. ")")
     else L(var .. ":SetText(" .. tx .. ")") end
   elseif k == "print" then L("print(" .. TextExpr(ctx, v.text, src) .. ")")
+  elseif k == "setvar" and v.key then
+    ctx.usesVars = true
+    L("vars." .. VarName(v.key, "value") .. " = " .. StoreExpr(ctx, v.text, src))
+  elseif k == "addvar" and v.key then
+    ctx.usesVars = true
+    local name = "vars." .. VarName(v.key, "value")
+    L(name .. " = (tonumber(" .. name .. ") or 0) + " .. (tonumber(v.number) or 0))
+  elseif k == "save" and v.key then
+    ctx.usesSaved = true
+    L(SavedVarName(ctx.p) .. "." .. VarName(v.key, "value") .. " = " .. StoreExpr(ctx, v.text, src))
+  elseif k == "restore" and var and v.key then
+    ctx.usesSaved = true
+    local sv = SavedVarName(ctx.p) .. "." .. VarName(v.key, "value")
+    local t = el.type
+    L("if " .. sv .. " ~= nil then")
+    if t == "Slider" or t == "StatusBar" then L("  " .. var .. ":SetValue(tonumber(" .. sv .. ") or 0)")
+    elseif t == "Checkbox" then L("  " .. var .. ":SetChecked(" .. sv .. " == true or " .. sv .. " == \"on\")")
+    elseif t == "Dropdown" then L("  " .. var .. ".value:SetText(tostring(" .. sv .. "))")
+    else L("  " .. var .. ":SetText(tostring(" .. sv .. "))") end
+    L("end")
+  elseif k == "sendchat" then
+    L("SendChatMessage(" .. TextExpr(ctx, v.text, src) .. ", " .. Quote(v.op or "SAY") .. ")")
   elseif k == "sound" then L("PlaySound(" .. (tonumber(v.number) or 856) .. ")")
   elseif k == "setvalue" and var then L(var .. ":SetValue(" .. (tonumber(v.number) or 0) .. ")")
   elseif k == "check" and var then L(var .. ":SetChecked(" .. tostring(v.bool and true or false) .. ")")
@@ -386,8 +699,13 @@ local function Statements(ctx, g, box, indent, depth, out, src)
     return
   elseif k == "code" then
     for line in ((v.code or "") .. "\n"):gmatch("([^\n]*)\n") do L(line) end
-  elseif (k == "ifchecked" or k == "ifshown") and var then
-    L("if " .. var .. (k == "ifchecked" and ":GetChecked()" or ":IsShown()") .. " then")
+  elseif ((k == "ifchecked" or k == "ifshown") and var) or k == "ifvalue" then
+    if k == "ifvalue" then
+      ctx.helpers.Compare = true
+      L("if Compare(" .. TextExpr(ctx, v.text, src) .. ", " .. Quote(v.op or "is") .. ", " .. TextExpr(ctx, v.cmp, src) .. ") then")
+    else
+      L("if " .. var .. (k == "ifchecked" and ":GetChecked()" or ":IsShown()") .. " then")
+    end
     Statements(ctx, g, LogicNext(g, box.id, "yes"), indent + 1, depth + 1, out, src)
     local no = LogicNext(g, box.id, "no")
     if no then L("else"); Statements(ctx, g, no, indent + 1, depth + 1, out, src) end
@@ -405,6 +723,8 @@ function LogicLines(ctx, p)
   local g = p.graph
   if not g then return {}, {} end
   local lines, slashes = {}, {}
+  local events, eventBodies = {}, {}
+  ctx.p = p
   local ids = {}
   for id in pairs(g.boxes) do ids[#ids + 1] = id end
   table.sort(ids)
@@ -415,10 +735,24 @@ function LogicLines(ctx, p)
       local first = LogicNext(g, id, "out")
       local body = {}
       local el = box.v.element and p.nodes[box.v.element]
-      Statements(ctx, g, first, 1, 0, body, el)
+      local src = el
+      if box.kind == "slash" then src = { expr = "strtrim(msg or \"\")", args = "msg" }
+      elseif box.kind == "gameevent" then src = { expr = "value", args = "args" } end
+      Statements(ctx, g, first, 1, 0, body, src)
       local var = el and ctx:VarOf(el)
       if #body > 0 then
-        if box.kind == "load" then
+        if box.kind == "gameevent" then
+          local ev = tostring(box.v.text or ""):upper():gsub("[^%w_]", "")
+          if ev ~= "" then
+            events[#events + 1] = ev
+            eventBodies[#eventBodies + 1] = { event = ev, body = body, say = LogicSentence(box, true) }
+          end
+        elseif box.kind == "every" then
+          lines[#lines + 1] = "-- Logic: " .. LogicSentence(box, true)
+          lines[#lines + 1] = "C_Timer.NewTicker(" .. math.max(0.1, tonumber(box.v.number) or 1) .. ", function()"
+          for _, b in ipairs(body) do lines[#lines + 1] = b end
+          lines[#lines + 1] = "end)"
+        elseif box.kind == "load" then
           lines[#lines + 1] = "-- Logic: when it loads"
           lines[#lines + 1] = "do"
           for _, b in ipairs(body) do lines[#lines + 1] = b end
@@ -428,20 +762,55 @@ function LogicLines(ctx, p)
         elseif var then
           local script = HOOKS[box.kind]
           if box.kind == "changed" then
-            script = (el.type == "Slider" and "OnValueChanged") or (el.type == "EditBox" and "OnEnterPressed") or (el.type == "Dropdown" and "OnPick") or "OnClick"
+            script = (el.type == "Slider" and "OnValueChanged") or (el.type == "EditBox" and "OnEnterPressed") or (el.type == "Dropdown" and "OnPick") or (el.type == "ScrollFrame" and "OnPick") or "OnClick"
+          elseif box.kind == "click" and el.type == "ScrollFrame" then
+            script = "OnPick"
           end
           lines[#lines + 1] = "-- Logic: " .. LogicSentence(box, true)
           if script == "OnPick" then
-            lines[#lines + 1] = var .. ".OnPick = function()"
+            -- (keeps one set before: a list or dropdown can have both On Click and On Change)
+            lines[#lines + 1] = "do"
+            lines[#lines + 1] = "  local before = " .. var .. ".OnPick"
+            lines[#lines + 1] = "  " .. var .. ".OnPick = function(...)"
+            lines[#lines + 1] = "    if before then before(...) end"
+            for _, b in ipairs(body) do lines[#lines + 1] = "  " .. b end
+            lines[#lines + 1] = "  end"
+            lines[#lines + 1] = "end"
           else
             lines[#lines + 1] = var .. ":HookScript(" .. Quote(script) .. ", function()"
+            for _, b in ipairs(body) do lines[#lines + 1] = b end
+            lines[#lines + 1] = "end)"
           end
-          for _, b in ipairs(body) do lines[#lines + 1] = b end
-          lines[#lines + 1] = script == "OnPick" and "end" or "end)"
         end
       end
     end
   end
+  -- game events: one frame listens to all of them
+  if #eventBodies > 0 then
+    lines[#lines + 1] = "-- Logic: game events"
+    lines[#lines + 1] = "local gameEvents = CreateFrame(\"Frame\")"
+    local seen = {}
+    for _, ev in ipairs(events) do
+      if not seen[ev] then seen[ev] = true; lines[#lines + 1] = "gameEvents:RegisterEvent(" .. Quote(ev) .. ")" end
+    end
+    lines[#lines + 1] = "gameEvents:SetScript(\"OnEvent\", function(_, event, ...)"
+    if ctx.usesEventValue then lines[#lines + 1] = "  local value = ... -- the event's first value ({value})" end
+    if ctx.usesEventArgs then lines[#lines + 1] = "  local args = strjoin(\" \", tostringall(...)) -- all of them ({args})" end
+    for i, eb in ipairs(eventBodies) do
+      lines[#lines + 1] = "  " .. (i == 1 and "if" or "elseif") .. " event == " .. Quote(eb.event) .. " then -- " .. eb.say
+      for _, b in ipairs(eb.body) do lines[#lines + 1] = "  " .. b end
+    end
+    lines[#lines + 1] = "  end"
+    lines[#lines + 1] = "end)"
+  end
+  -- what the boxes need first: variables, the saved data table
+  local pre = {}
+  if ctx.usesVars then pre[#pre + 1] = "local vars = {} -- Set Variable / Add to Variable ({var.name})" end
+  if ctx.usesSaved then
+    local sv = SavedVarName(p)
+    pre[#pre + 1] = sv .. " = " .. sv .. " or {} -- saved data (in the .toc): Save Value / Load Value"
+  end
+  for i = #pre, 1, -1 do table.insert(lines, 1, pre[i]) end
   return lines, slashes
 end
 

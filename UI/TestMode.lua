@@ -60,12 +60,14 @@ function EnterTestMode()
   if ApplyTheme then Safely("theme", ApplyTheme) end
   b:Show()
   Changed("test")
+  LogicStartRuntime() -- game events, timers and slash commands, for real while testing
   LogicFire("load")
 end
 
 function ExitTestMode()
   if not testing then return end
   testing = false
+  LogicStopRuntime()
   if banner then banner:Hide() end
   -- a fresh draw: tabs back on their page, closed windows back, dropdowns back to their pick
   for _, n in ipairs(AllNodes()) do

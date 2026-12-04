@@ -124,28 +124,56 @@ end
 -- Boxes
 ------------------------------------------------------------------------
 local NEEDS_ELEMENT = { click = true, changed = true, shown = true, hidden = true, show = true, hide = true, toggle = true,
-  settext = true, setvalue = true, check = true, ifchecked = true, ifshown = true }
+  settext = true, setvalue = true, check = true, ifchecked = true, ifshown = true, restore = true }
 
-local function OpenEditor(box)
+-- what the text editor says about each field
+local FIELD_LABEL = {
+  code = "Your Lua (Enter: new line; Ctrl+Enter or Done: finished)",
+  key = "The name (letters, numbers, _)",
+  cmp = "Compare it with",
+}
+local TOKEN_HELP = "|cffffd100{value}|r what started it  |cffffd100{args}|r all of it  |cffffd100{var.name}|r  |cffffd100{saved.name}|r  "
+  .. "|cffffd100{player.name}|r |cffffd100{player.level}|r |cffffd100{player.health}|r |cffffd100{target.name}|r |cffffd100{zone}|r "
+  .. "|cffffd100{gold}|r |cffffd100{time}|r  |cffffd100{elementName}|r an element's value"
+
+local function OpenEditor(box, field)
   local k = LOGIC_KINDS[box.kind]
-  win.editBox = box
+  field = field or (k.code and "code") or (k.text and "text") or "number"
+  win.editBox, win.editField = box, field
   win.edit.title:SetText(LogicSentence(box))
-  win.edit.label:SetText(k.code and "Your Lua (Enter: new line; Ctrl+Enter or Done: finished)"
-    or (k.text and (box.kind == "slash" and "The command (with the /)" or "The text")
-    or (box.kind == "wait" and "How many seconds" or "The number")))
-  win.edit.help:SetText((box.kind == "settext" or box.kind == "print")
-    and "|cffffd100{value}|r = the value that started it (slider number, typed text, the pick, on / off).  |cffffd100{name}|r = any element's value by its name." or "")
-  win.edit.box:SetText(tostring((k.code and box.v.code) or (k.text and box.v.text) or box.v.number or ""))
-  win.edit.box:SetMultiLine(k.code and true or false)
+  local label = FIELD_LABEL[field]
+  if field == "text" then
+    label = (box.kind == "slash" and "The command (with the /)") or (box.kind == "gameevent" and "The game event (like PLAYER_LEVEL_UP)")
+      or (box.kind == "ifvalue" and "What to check") or (box.kind == "save" and "What to save") or (box.kind == "setvar" and "The value") or "The text"
+  elseif field == "number" then
+    label = (box.kind == "wait" or box.kind == "every") and "How many seconds" or "The number"
+  end
+  win.edit.label:SetText(label)
+  local takesTokens = field == "text" or field == "cmp"
+  win.edit.help:SetText(takesTokens and box.kind ~= "slash" and box.kind ~= "gameevent" and TOKEN_HELP or "")
+  win.edit.box:SetText(tostring(box.v[field] or ""))
+  win.edit.box:SetMultiLine(field == "code")
   win.edit:Show()
   win.edit.box:SetFocus()
   win.edit.box:HighlightText()
 end
 
--- What clicking a box's sentence does: pick the element and / or change the text / number
+-- the game events to pick from (and Type one...)
+local function EventMenu(box, owner)
+  local items = { { title = true, text = "Game event" } }
+  for _, e in ipairs(GAME_EVENTS) do
+    items[#items + 1] = { text = e[1] .. " |cff999999" .. e[2] .. "|r", checked = box.v.text == e[1],
+      func = function() LogicSet(box.id, "text", e[1]) end }
+  end
+  items[#items + 1] = { text = "Type one...", func = function() OpenEditor(box, "text") end }
+  ShowMenu(owner, items)
+end
+
+-- What clicking a box's sentence does: pick the element, the choices, and / or change the text
 local function EditValues(box, owner)
   local k = LOGIC_KINDS[box.kind]
   local items = {}
+  if box.kind == "gameevent" then EventMenu(box, owner) return end
   if NEEDS_ELEMENT[box.kind] then
     items[#items + 1] = { title = true, text = "Which one?" }
     local list = LogicElements(box.kind)
@@ -156,15 +184,35 @@ local function EditValues(box, owner)
     end
   end
   if k.bool then
-    items[#items + 1] = { title = true, text = "Tick or untick?" }
-    items[#items + 1] = { text = "Tick it", checked = box.v.bool, func = function() LogicSet(box.id, "bool", true) end }
-    items[#items + 1] = { text = "Untick it", checked = not box.v.bool, func = function() LogicSet(box.id, "bool", false) end }
+    items[#items + 1] = { title = true, text = "Check or uncheck?" }
+    items[#items + 1] = { text = "Check it", checked = box.v.bool, func = function() LogicSet(box.id, "bool", true) end }
+    items[#items + 1] = { text = "Uncheck it", checked = not box.v.bool, func = function() LogicSet(box.id, "bool", false) end }
   end
-  if k.text or k.number or k.code then
-    if #items == 0 then OpenEditor(box) return end
-    items[#items + 1] = { title = true, text = k.code and "Lua" or (k.text and "Text" or "Number") }
-    items[#items + 1] = { text = k.code and "Edit the Lua..." or ("Change the " .. (k.text and "text" or "number") .. "..."),
-      func = function() OpenEditor(box) end }
+  if box.kind == "ifvalue" then
+    items[#items + 1] = { title = true, text = "How to compare" }
+    for _, op in ipairs(LOGIC_OPS) do
+      items[#items + 1] = { text = op, checked = (box.v.op or "is") == op, func = function() LogicSet(box.id, "op", op) end }
+    end
+  elseif box.kind == "sendchat" then
+    items[#items + 1] = { title = true, text = "Channel" }
+    for _, ch in ipairs(CHAT_CHANNELS) do
+      items[#items + 1] = { text = ch, checked = (box.v.op or "SAY") == ch, func = function() LogicSet(box.id, "op", ch) end }
+    end
+  end
+  -- the typed fields
+  local typed = {}
+  if k.key0 then typed[#typed + 1] = { "key", (box.kind == "save" or box.kind == "restore") and "Change the saved name..." or "Change the variable's name..." } end
+  if k.text then typed[#typed + 1] = { "text", box.kind == "ifvalue" and "Change what to check..." or (box.kind == "slash" and "Change the command..." or "Change the text...") } end
+  if box.kind == "ifvalue" then typed[#typed + 1] = { "cmp", "Change what it's compared with..." } end
+  if k.number then typed[#typed + 1] = { "number", (box.kind == "wait" or box.kind == "every") and "Change the seconds..." or "Change the number..." } end
+  if k.code then typed[#typed + 1] = { "code", "Edit the Lua..." } end
+  if #typed > 0 then
+    if #items == 0 and #typed == 1 then OpenEditor(box, typed[1][1]) return end
+    items[#items + 1] = { title = true, text = "Type" }
+    for _, t in ipairs(typed) do
+      local field = t[1]
+      items[#items + 1] = { text = t[2], func = function() OpenEditor(box, field) end }
+    end
   end
   if #items > 0 then ShowMenu(owner, items) end
 end
@@ -1074,11 +1122,12 @@ local function Build()
   local function Done()
     local b = win.editBox
     if b then
-      local k = LOGIC_KINDS[b.kind]
+      local field = win.editField or "text"
       local text = ebox:GetText() or ""
-      if k.code then LogicSet(b.id, "code", text)
-      elseif k.text then LogicSet(b.id, "text", text)
-      elseif k.number then LogicSet(b.id, "number", tonumber(text) or b.v.number) end
+      if field == "number" then LogicSet(b.id, "number", tonumber(text) or b.v.number)
+      elseif field == "key" then LogicSet(b.id, "key", (text:gsub("[^%w_]", "")) ~= "" and (text:gsub("[^%w_]", "")) or b.v.key)
+      elseif field == "text" and b.kind == "gameevent" then LogicSet(b.id, "text", (text:upper():gsub("[^%w_]", "")))
+      else LogicSet(b.id, field, text) end
     end
     win.editBox = nil
     edit:Hide()

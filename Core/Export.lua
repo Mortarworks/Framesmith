@@ -181,6 +181,12 @@ function ExportLua(p, opts)
       body:Emit(n)
     end
     body:FlushAfter()
+    -- an addon starts with its windows closed (the slash command / minimap button opens them),
+    -- before the logic's On Load boxes run
+    if opts.hideRoots then
+      body:Blank()
+      for _, n in ipairs(roots) do body:Line(body:VarOf(n) .. ":Hide() -- shown by the slash command") end
+    end
     -- the logic window's boxes and cables, as hooks on the elements
     local logic, slashes = LogicLines(body, p)
     if #logic > 0 or #slashes > 0 then body:Blank() end
@@ -206,7 +212,7 @@ function ExportLua(p, opts)
     end
     ctx:Blank()
   end
-  for _, key in ipairs({ "Dropdown", "Tabs" }) do
+  for _, key in ipairs({ "Dropdown", "Tabs", "ListPick", "Compare" }) do
     if body.helpers[key] then
       for line in EXPORT_HELPERS[key]:gmatch("([^\n]*)\n") do ctx.lines[#ctx.lines + 1] = line end
       ctx:Blank()
@@ -261,9 +267,10 @@ function ExportAddon(p, opts)
     for v in tostring(TocValue(p, key) or ""):gmatch("[%a_][%w_]*") do saved[#saved + 1] = v end
   end
   local fnName = "Create" .. TitleName(p.name, "Design")
+  local shown = TocValue(p, "Shown") and true or false
   -- the design goes in its own file (Design.lua), not at the bottom of the code
-  local code = ExportLua(p, { style = "function", comments = opts.comments, design = false, fnName = fnName, noCall = true })
-  local lua = table.concat({
+  local code = ExportLua(p, { style = "function", comments = opts.comments, design = false, fnName = fnName, noCall = true, hideRoots = not shown })
+  local out = {
     "-- " .. p.name .. " (" .. name .. ")",
     "-- Made with Framesmith " .. VERSION .. ". /" .. slash .. " shows and hides it.",
     "",
@@ -272,12 +279,9 @@ function ExportAddon(p, opts)
     code,
     "local ui",
     "",
-    "-- Show or hide everything (made the first time)",
+    "-- Show or hide everything",
     "local function Toggle()",
-    "  if not ui then",
-    "    ui = " .. fnName .. "()",
-    "    return",
-    "  end",
+    "  if not ui then return end",
     "  for _, part in pairs(ui) do",
     "    if type(part) == \"table\" and part.SetShown then part:SetShown(not part:IsShown()) end",
     "  end",
@@ -286,18 +290,84 @@ function ExportAddon(p, opts)
     "SLASH_" .. slash:upper() .. "1 = \"/" .. slash .. "\"",
     "SlashCmdList[\"" .. slash:upper() .. "\"] = Toggle",
     "",
-  }, "\n")
-  if #saved > 0 then
-    local more = { "-- Saved data (in the .toc): ready once the addon has loaded",
-      "local events = CreateFrame(\"Frame\")",
-      "events:RegisterEvent(\"ADDON_LOADED\")",
-      "events:SetScript(\"OnEvent\", function(_, _, loaded)",
-      "  if loaded ~= ADDON then return end" }
-    for _, v in ipairs(saved) do more[#more + 1] = "  " .. v .. " = " .. v .. " or {}" end
-    more[#more + 1] = "end)"
-    more[#more + 1] = ""
-    lua = lua .. table.concat(more, "\n")
+  }
+  local function Add(t) for _, l in ipairs(t) do out[#out + 1] = l end end
+  -- the addon compartment (the button by the minimap): the functions the .toc names
+  if TocValue(p, "Compartment") then
+    local click, enter, leave = CompartmentNames(p)
+    Add({ "-- The addon compartment entry (named in the .toc)",
+      "function " .. click .. "() Toggle() end",
+      "function " .. enter .. "(_, button)",
+      "  GameTooltip:SetOwner(button, \"ANCHOR_LEFT\")",
+      "  GameTooltip:AddLine(" .. Quote(TocValue(p, "Title") or name) .. ")",
+      "  GameTooltip:AddLine(\"Click to show or hide.\", 1, 1, 1)",
+      "  GameTooltip:Show()",
+      "end",
+      "function " .. leave .. "() GameTooltip:Hide() end",
+      "" })
   end
+  -- a minimap button (drag it around the edge; where it sits is kept in the saved data)
+  local mini = TocValue(p, "Minimap")
+  if mini and mini ~= "" then
+    local keep = saved[1]
+    Add({ "-- The minimap button",
+      "local function MakeMinimapButton()",
+      "  local b = CreateFrame(\"Button\", ADDON .. \"MinimapButton\", Minimap)",
+      "  b:SetSize(31, 31)",
+      "  b:SetFrameStrata(\"MEDIUM\")",
+      "  b:SetFrameLevel(8)",
+      "  b:SetHighlightTexture(\"Interface\\\\Minimap\\\\UI-Minimap-ZoomButton-Highlight\")",
+      "  local icon = b:CreateTexture(nil, \"BACKGROUND\")",
+      "  icon:SetSize(20, 20)",
+      "  icon:SetPoint(\"CENTER\", 0, 1)",
+      "  icon:SetTexture(" .. (tonumber(mini) and tostring(mini) or Quote(mini)) .. ")",
+      "  local border = b:CreateTexture(nil, \"OVERLAY\")",
+      "  border:SetSize(53, 53)",
+      "  border:SetPoint(\"TOPLEFT\")",
+      "  border:SetTexture(\"Interface\\\\Minimap\\\\MiniMap-TrackingBorder\")",
+      keep and ("  local angle = " .. keep .. ".minimapAngle or math.rad(225)") or "  local angle = math.rad(225)",
+      "  local function Place()",
+      "    b:ClearAllPoints()",
+      "    b:SetPoint(\"CENTER\", Minimap, \"CENTER\", math.cos(angle) * 80, math.sin(angle) * 80)",
+      "  end",
+      "  Place()",
+      "  b:RegisterForDrag(\"LeftButton\")",
+      "  b:SetScript(\"OnDragStart\", function(self)",
+      "    self:SetScript(\"OnUpdate\", function()",
+      "      local mx, my = Minimap:GetCenter()",
+      "      local cx, cy = GetCursorPosition()",
+      "      local s = Minimap:GetEffectiveScale()",
+      "      angle = math.atan2(cy / s - my, cx / s - mx)",
+      "      Place()",
+      "    end)",
+      "  end)",
+      "  b:SetScript(\"OnDragStop\", function(self)",
+      "    self:SetScript(\"OnUpdate\", nil)",
+      keep and ("    " .. keep .. ".minimapAngle = angle") or "    -- (add saved data in the .toc to keep where it is)",
+      "  end)",
+      "  b:SetScript(\"OnClick\", Toggle)",
+      "  b:SetScript(\"OnEnter\", function(self)",
+      "    GameTooltip:SetOwner(self, \"ANCHOR_LEFT\")",
+      "    GameTooltip:AddLine(" .. Quote(TocValue(p, "Title") or name) .. ")",
+      "    GameTooltip:AddLine(\"Click: show or hide. Drag: move it.\", 1, 1, 1)",
+      "    GameTooltip:Show()",
+      "  end)",
+      "  b:SetScript(\"OnLeave\", GameTooltip_Hide)",
+      "end",
+      "" })
+  end
+  -- everything is made once the addon (and its saved data) has loaded
+  Add({ "-- Made once the addon has loaded (its saved data is ready then)",
+    "local loader = CreateFrame(\"Frame\")",
+    "loader:RegisterEvent(\"ADDON_LOADED\")",
+    "loader:SetScript(\"OnEvent\", function(self, _, loaded)",
+    "  if loaded ~= ADDON then return end",
+    "  self:UnregisterEvent(\"ADDON_LOADED\")" })
+  for _, v in ipairs(saved) do out[#out + 1] = "  " .. v .. " = " .. v .. " or {}" end
+  out[#out + 1] = "  ui = " .. fnName .. "()"
+  if mini and mini ~= "" then out[#out + 1] = "  MakeMinimapButton()" end
+  Add({ "end)", "" })
+  local lua = table.concat(out, "\n")
   return { folder = name, files = { [name .. ".toc"] = toc, [name .. ".lua"] = lua, ["Design.lua"] = DesignFile(p) }, slash = "/" .. slash }
 end
 

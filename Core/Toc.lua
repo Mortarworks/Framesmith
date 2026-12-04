@@ -60,9 +60,53 @@ TOC_FIELDS = {
     tip = "Only loads when another addon asks for it (C_AddOns.LoadAddOn)." },
   { key = "DefaultState", label = "Starts off", kind = "bool", default = function() return false end, advanced = true,
     tip = "Disabled until the player turns it on in the AddOns list." },
+  -- the rest of what a .toc can say
+  { key = "SavedVariablesMachine", label = "Per computer", kind = "text", default = function() return "" end, advanced = true,
+    tip = "Global tables saved for this computer (all accounts), comma separated." },
+  { key = "IconAtlas", label = "Icon atlas", kind = "text", default = function() return "" end, advanced = true,
+    tip = "An atlas name for the icon instead of a texture (used when Icon is empty)." },
+  { key = "Group", label = "Group", kind = "text", default = function() return "" end, advanced = true,
+    tip = "Shows it under another addon in the AddOns list (that addon's folder name)." },
+  { key = "LoadWith", label = "Load with", kind = "text", default = function() return "" end, advanced = true,
+    tip = "Loads (on demand) as soon as one of these addons loads, comma separated." },
+  { key = "LoadManagers", label = "Load managers", kind = "text", default = function() return "" end, advanced = true,
+    tip = "Addons that load this one on demand; without them it loads like a normal addon." },
+  { key = "LoadFirst", label = "Load first", kind = "bool", default = function() return false end, advanced = true,
+    tip = "Asks to load before other addons (the game may only honor it for some)." },
+  { key = "AllowLoad", label = "Allow load", kind = "choice", choices = { "", "Game", "Glue", "Both" }, default = function() return "" end, advanced = true,
+    tip = "Where it may load: in the game, at the login / character screens (Glue), or both. Empty: the game." },
+  { key = "AllowLoadGameType", label = "Game types", kind = "text", default = function() return "" end, advanced = true,
+    tip = "Which game flavors it loads in, comma separated (mainline, classic...). Empty: all." },
+  { key = "OnlyBetaAndPTR", label = "Beta / PTR only", kind = "bool", default = function() return false end, advanced = true,
+    tip = "Only loads on test realms." },
+  { key = "Compartment", label = "Addon compartment", kind = "bool", ours = true, default = function() return false end,
+    tip = "An entry in the game's addon compartment (the button by the minimap): click shows and hides your design. Writes the AddonCompartmentFunc lines and the functions." },
+  { key = "Minimap", label = "Minimap button", kind = "texture", ours = true, default = function() return "" end,
+    tip = "Pick an icon to get a minimap button (drag it around the edge) that shows and hides your design. Empty: none." },
+  { key = "Shown", label = "Show at login", kind = "bool", ours = true, default = function() return false end,
+    tip = "Your design shows when you log in. Off: it waits for the slash command (or the minimap / compartment button)." },
+  { key = "TitleLocales", label = "Title translations", kind = "text", ours = true, default = function() return "" end, advanced = true,
+    tip = "Title in other languages: deDE: Mein Addon; frFR: Mon addon (writes ## Title-deDE: ...)." },
+  { key = "NotesLocales", label = "Notes translations", kind = "text", ours = true, default = function() return "" end, advanced = true,
+    tip = "Notes in other languages, the same way: deDE: ...; esES: ..." },
+  { key = "X-WoWI-ID", label = "WoWInterface ID", kind = "text", default = function() return "" end, advanced = true },
+  { key = "X-Email", label = "Email", kind = "text", default = function() return "" end, advanced = true },
+  { key = "X-Credits", label = "Credits", kind = "text", default = function() return "" end, advanced = true },
+  { key = "X-Localizations", label = "Languages", kind = "text", default = function() return "" end, advanced = true,
+    tip = "The languages it's translated into, comma separated (enUS, deDE...)." },
+  { key = "X-Date", label = "Date", kind = "text", default = function() return "" end, advanced = true,
+    tip = "Packagers can put @project-date-iso@ here." },
+  { key = "Files", label = "More files", kind = "text", ours = true, default = function() return "" end, advanced = true,
+    tip = "Other files the .toc loads before the main .lua, comma separated (Locales\\enUS.lua, Libs\\MyLib.xml)." },
   { key = "Extra", label = "More lines", kind = "text", ours = true, default = function() return "" end, advanced = true,
     tip = "Anything else for the .toc, written as is. Separate lines with \\n, e.g. ## X-Discord: https://..." },
 }
+
+---The global function names for the addon compartment (they're in the .toc and the .lua)
+function CompartmentNames(p)
+  local base = TocValue(p, "Folder")
+  return base .. "_OnAddonCompartmentClick", base .. "_OnAddonCompartmentEnter", base .. "_OnAddonCompartmentLeave"
+end
 TOC_BY_KEY = {}
 for _, f in ipairs(TOC_FIELDS) do TOC_BY_KEY[f.key] = f end
 
@@ -114,6 +158,53 @@ end
 
 function ResetToc(p) Edit("toc reset", function() p.toc = nil end) end
 
+---A .toc typed (or pasted) by hand, read back into the fields: known ## lines set their field
+---(the ones left out are cleared), Title-xx / Notes-xx go to the translations, the
+---AddonCompartmentFunc lines turn the compartment on, other ## lines go to More lines, and file
+---lines (other than the addon's own .lua) go to More files. An Interface number that matches the
+---game stays automatic. One undo step.
+function ParseTocText(p, text)
+  local known, extra, files, titles, notes = {}, {}, {}, {}, {}
+  local compartment = false
+  local main = TocValue(p, "Folder") .. ".lua"
+  for raw in (tostring(text or "") .. "\n"):gmatch("([^\n]*)\n") do
+    local line = raw:gsub("\r", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    local key, value = line:match("^##%s*([^:]+):%s*(.*)$")
+    if key then
+      key = key:gsub("%s+$", "")
+      local loc = key:match("^Title%-(%a%a%a%a)$")
+      local nloc = key:match("^Notes%-(%a%a%a%a)$")
+      if loc then titles[#titles + 1] = loc .. ": " .. value
+      elseif nloc then notes[#notes + 1] = nloc .. ": " .. value
+      elseif key:match("^AddonCompartmentFunc") then compartment = true
+      elseif TOC_BY_KEY[key] and not TOC_BY_KEY[key].ours then known[key] = value
+      else extra[#extra + 1] = line end
+    elseif line ~= "" and not line:match("^#") then
+      if line:lower() ~= main:lower() then files[#files + 1] = line end
+    end
+  end
+  Edit("toc typed", function()
+    p.toc = p.toc or {}
+    for _, f in ipairs(TOC_FIELDS) do
+      if not f.ours then
+        local v = known[f.key]
+        if f.kind == "bool" then
+          p.toc[f.key] = v ~= nil and v ~= "" and v ~= "0" and v:lower() ~= "false" or false
+        elseif f.key == "Interface" and (v == nil or v == Interface()) then
+          p.toc[f.key] = nil -- stays automatic (the game's number)
+        else
+          p.toc[f.key] = v or ""
+        end
+      end
+    end
+    p.toc.TitleLocales = table.concat(titles, "; ")
+    p.toc.NotesLocales = table.concat(notes, "; ")
+    p.toc.Compartment = compartment
+    p.toc.Files = table.concat(files, ", ")
+    p.toc.Extra = table.concat(extra, "\\n")
+  end)
+end
+
 ---The .toc text
 function BuildToc(p)
   local lines = {}
@@ -127,6 +218,19 @@ function BuildToc(p)
       end
     end
   end
+  -- translations: "deDE: Titel; frFR: Titre" -> ## Title-deDE: Titel
+  for _, pair in ipairs({ { "TitleLocales", "Title" }, { "NotesLocales", "Notes" } }) do
+    for loc, text in tostring(TocValue(p, pair[1]) or ""):gmatch("(%a%a%a%a)%s*[:=]%s*([^;]+)") do
+      text = text:gsub("^%s+", ""):gsub("%s+$", "")
+      if text ~= "" then lines[#lines + 1] = "## " .. pair[2] .. "-" .. loc .. ": " .. text end
+    end
+  end
+  if TocValue(p, "Compartment") then
+    local click, enter, leave = CompartmentNames(p)
+    lines[#lines + 1] = "## AddonCompartmentFunc: " .. click
+    lines[#lines + 1] = "## AddonCompartmentFuncOnEnter: " .. enter
+    lines[#lines + 1] = "## AddonCompartmentFuncOnLeave: " .. leave
+  end
   local extra = TocValue(p, "Extra")
   if extra and extra ~= "" then
     for line in (extra:gsub("\\n", "\n") .. "\n"):gmatch("([^\n]*)\n") do
@@ -134,6 +238,10 @@ function BuildToc(p)
     end
   end
   lines[#lines + 1] = ""
+  for file in tostring(TocValue(p, "Files") or ""):gmatch("[^,]+") do
+    file = file:gsub("^%s+", ""):gsub("%s+$", ""):gsub("/", "\\")
+    if file ~= "" then lines[#lines + 1] = file end
+  end
   lines[#lines + 1] = TocValue(p, "Folder") .. ".lua"
   lines[#lines + 1] = ""
   return table.concat(lines, "\n")

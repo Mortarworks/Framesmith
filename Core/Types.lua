@@ -661,11 +661,40 @@ Define({
     f.content = CreateFrame("Frame", nil, f.scroll)
     f.content:SetSize(10, 10)
     f.scroll:SetScrollChild(f.content)
+    -- test mode: click a row (anything in the list) to pick it: it lights up, its text is the
+    -- list's value, and the list's On Click / On Change logic runs
+    f.pickHl = f.content:CreateTexture(nil, "BACKGROUND")
+    f.pickHl:SetColorTexture(1, 0.82, 0, 0.18)
+    f.pickHl:Hide()
+    f.content:SetScript("OnMouseDown", function(self)
+      if not (TestMode() and f.fsNode) then return end
+      local x, y = GetCursorPosition()
+      for _, cid in ipairs(f.fsNode.children or {}) do
+        local w = WidgetOf(cid)
+        if w and w:IsShown() and w.GetLeft and w:GetLeft() then
+          local s = w:GetEffectiveScale() or 1
+          local cx, cy = x / s, y / s
+          if cx >= w:GetLeft() and cx <= w:GetRight() and cy >= w:GetBottom() and cy <= w:GetTop() then
+            f.pickHl:ClearAllPoints()
+            f.pickHl:SetPoint("TOPLEFT", w, "TOPLEFT", -2, 1)
+            f.pickHl:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", 2, -1)
+            f.pickHl:Show()
+            local fs = rawget(w, "fs") or w
+            f.picked = fs.GetText and fs:GetText() or (Node(cid) and Node(cid).name) or ""
+            TestSay("picked " .. tostring(f.picked))
+            LogicFire("click", f.fsNode.id)
+            LogicFire("changed", f.fsNode.id)
+            return
+          end
+        end
+      end
+    end)
     return f
   end,
   apply = function(f, node)
     ApplyBackdrop(f, P(node, "backdrop"), P(node, "bg"), P(node, "edge"))
     f.content:SetSize(math.max(10, (node.w or 220) - 30), math.max(10, P(node, "inner") or 400))
+    if not TestMode() then f.picked = nil; f.pickHl:Hide() end
   end,
   content = function(f) return f.content end,
   contentRect = function(node, l, r, t, b)
@@ -682,6 +711,9 @@ Define({
     ctx:Line(v .. ".content:SetSize(" .. math.max(10, (node.w or 220) - 30) .. ", " .. Round(P(node, "inner") or 400) .. ")")
     ctx:Line(v .. ".scroll:SetScrollChild(" .. v .. ".content)")
     ctx:SetContent(node, function() return v .. ".content" end)
+    -- rows can be picked (clicked) once they're all made
+    ctx.helpers.ListPick = true
+    ctx:After(function() return "MakeListPick(" .. v .. ") -- click a row: " .. v .. ".picked, " .. v .. ".OnPick" end)
   end,
 })
 
@@ -812,6 +844,31 @@ end
 -- Helpers the exported code needs (only the ones a design uses)
 ------------------------------------------------------------------------
 EXPORT_HELPERS = {
+  ListPick = table.concat({
+    "-- A scroll list's rows can be clicked: the row lights up, list.picked is its text, list.OnPick(text, row) runs",
+    "local function MakeListPick(list)",
+    "  local hl = list.content:CreateTexture(nil, \"BACKGROUND\")",
+    "  hl:SetColorTexture(1, 0.82, 0, 0.18)",
+    "  hl:Hide()",
+    "  list.content:EnableMouse(true)",
+    "  list.content:SetScript(\"OnMouseDown\", function(self)",
+    "    local rows = { self:GetChildren() }",
+    "    for _, r in ipairs({ self:GetRegions() }) do if r ~= hl and r.GetText then rows[#rows + 1] = r end end",
+    "    for _, row in ipairs(rows) do",
+    "      if row:IsShown() and row:IsMouseOver() then",
+    "        hl:ClearAllPoints()",
+    "        hl:SetPoint(\"TOPLEFT\", row, \"TOPLEFT\", -2, 1)",
+    "        hl:SetPoint(\"BOTTOMRIGHT\", row, \"BOTTOMRIGHT\", 2, -1)",
+    "        hl:Show()",
+    "        list.picked = row.GetText and row:GetText() or \"\"",
+    "        if list.OnPick then list.OnPick(list.picked, row) end",
+    "        return",
+    "      end",
+    "    end",
+    "  end)",
+    "end",
+    "",
+  }, "\n"),
   Dropdown = [[
 -- A dropdown: a button showing the choice; clicking it opens the list.
 local function MakeDropdown(parent, choices, picked, onPick)

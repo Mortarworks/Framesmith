@@ -67,11 +67,14 @@ SAMPLES = {
       -- page 3: about
       OnTab(t, 3, "Label", "aboutText", 16, -16, 370, 80, { text = "Made with Framesmith. Every box kind is used in this sample's logic: open the Logic window and follow the cables.", justifyH = "LEFT", justifyV = "TOP", font = "GameFontHighlight" })
       local close = OnTab(t, 3, "Button", "closeBtn", 16, -110, 100, 24, { text = "Close", action = "none" })
+      local sayHi = OnTab(t, 3, "Button", "sayHi", 124, -110, 110, 24, { text = "Say hi in /say", action = "none" })
+      local clock = OnTab(t, 3, "Label", "clock", 16, -150, 370, 20, { text = "...", justifyH = "LEFT", font = "GameFontHighlightSmall", color = { 0.6, 0.8, 1, 1 } })
       t.props.page = 1
 
       -- logic: every event...
       -- your own code: a helper function made once on load, called later from a click
-      Chain(Box("load"), Box("hide", { element = info.id }), Box("code", { code = table.concat({
+      Chain(Box("load"), Box("hide", { element = info.id }), Box("setvar", { key = "greets", text = "0" }),
+        Box("restore", { key = "level", element = level.id }), Box("code", { code = table.concat({
         "-- helpers the other Lua boxes can call",
         "ShowcaseUtil = ShowcaseUtil or {}",
         "function ShowcaseUtil.Title(name)",
@@ -84,7 +87,24 @@ SAMPLES = {
         "  return \"adventurer\"",
         "end",
       }, "\n") }), Box("print", { text = "Showcase loaded. Type /showcase." }))
-      Chain(Box("slash", { text = "/showcase" }), Box("toggle", { element = w.id }))
+      -- a slash command with words after it: "/showcase reset" resets, plain "/showcase" toggles
+      local word = Box("ifvalue", { text = "{value}", op = "is", cmp = "reset" })
+      Chain(Box("slash", { text = "/showcase" }), word)
+      LogicLink(word.id, "yes", Chain(Box("setvalue", { element = level.id, number = 30 }), Box("print", { text = "Showcase reset." })).id)
+      LogicLink(word.id, "no", Box("toggle", { element = w.id }).id)
+      -- the game's own events and a timer
+      Chain(Box("gameevent", { text = "PLAYER_LEVEL_UP" }), Box("print", { text = "Ding! Level {value}, {player.name}!" }))
+      Chain(Box("every", { number = 1 }), Box("settext", { element = clock.id, text = "{time}  ·  {zone}  ·  {player.health} / {player.healthmax} health  ·  {gold} gold" }))
+      -- variables: count the greetings, say something on the third
+      local many = Box("ifvalue", { text = "{var.greets}", op = ">=", cmp = "3" })
+      Chain(Box("click", { element = greet.id }), Box("addvar", { key = "greets", number = 1 }), many)
+      LogicLink(many.id, "yes", Box("print", { text = "That's {var.greets} hellos now." }).id)
+      -- saved data: the level slider is remembered between sessions
+      Chain(Box("changed", { element = level.id }), Box("save", { key = "level", text = "{value}" }))
+      -- a list you can click: the picked row shows on the page
+      Chain(Box("changed", { element = list.id }), Box("settext", { element = Named("iconText").id, text = "You picked {value}." }))
+      -- chat: only when you click it
+      Chain(Box("click", { element = sayHi.id }), Box("sendchat", { text = "Hi from {player.name}!", op = "SAY" }))
       Chain(Box("shown", { element = w.id }), Box("sound", { number = 856 }))
       Chain(Box("hidden", { element = w.id }), Box("print", { text = "Showcase closed." }))
       Chain(Box("changed", { element = level.id }), Box("settext", { element = levelText.id, text = "Level: {value}" }))
@@ -112,10 +132,79 @@ SAMPLES = {
       LogicLink(shownQ.id, "no", Box("show", { element = info.id }).id)
       -- and its .toc, ready to export as an addon
       if SetTocValue then
+        SetTocValue(project, "Folder", "Showcase")
         SetTocValue(project, "Title", "Showcase")
         SetTocValue(project, "Notes", "Every Framesmith element and logic box in one addon.")
         SetTocValue(project, "Slash", "/showcase")
+        SetTocValue(project, "SavedVariables", "ShowcaseDB")
+        SetTocValue(project, "Minimap", "Interface\\Icons\\Spell_Arcane_Blink")
+        SetTocValue(project, "Compartment", true)
+        SetTocValue(project, "IconTexture", "Interface\\Icons\\Spell_Arcane_Blink")
       end
+    end },
+  { key = "remember", label = "Remembers its settings",
+    about = "Options that are still set next time you log in: Save Value when they change, Load Value when the addon loads (saved data from the .toc).",
+    make = function()
+      local w = Add("Window", nil, "optionsWindow", nil, nil, 280, 190, { title = "My Options" })
+      local c = Add("Checkbox", w, "showStuff", 20, -40, 26, 26, { text = "Show the extra stuff" })
+      local s = Add("Slider", w, "size", 60, -100, 160, 17, { label = "Size", min = 50, max = 150, value = 100, step = 5 })
+      local n = Add("EditBox", w, "nickname", 26, -140, 228, 24, { text = "" })
+      Chain(Box("changed", { element = c.id }), Box("save", { key = "showStuff", text = "{value}" }))
+      Chain(Box("changed", { element = s.id }), Box("save", { key = "size", text = "{value}" }))
+      Chain(Box("changed", { element = n.id }), Box("save", { key = "nickname", text = "{value}" }), Box("print", { text = "Saved, {saved.nickname}." }))
+      Chain(Box("load"), Box("restore", { key = "showStuff", element = c.id }), Box("restore", { key = "size", element = s.id }),
+        Box("restore", { key = "nickname", element = n.id }))
+      SetTocValue(project, "SavedVariables", "MyOptionsDB")
+    end },
+  { key = "levelup", label = "Level-up announcer",
+    about = "A game event: when you level up it prints the new level, and a checkbox decides whether it also tells your guild.",
+    make = function()
+      local w = Add("Window", nil, "dingWindow", nil, nil, 280, 130, { title = "Ding!" })
+      local c = Add("Checkbox", w, "tellGuild", 20, -40, 26, 26, { text = "Tell my guild" })
+      Add("Label", w, "note", 20, -80, 240, 30, { text = "Level up to see it work (or /fsm test and wait).", justifyH = "LEFT", font = "GameFontHighlightSmall" })
+      local tell = Box("ifchecked", { element = c.id })
+      Chain(Box("gameevent", { text = "PLAYER_LEVEL_UP" }), Box("print", { text = "Ding! {player.name} is level {value}." }), Box("sound", { number = 888 }), tell)
+      LogicLink(tell.id, "yes", Box("sendchat", { text = "Ding! Level {value}!", op = "GUILD" }).id)
+      Chain(Box("changed", { element = c.id }), Box("save", { key = "tellGuild", text = "{value}" }))
+      Chain(Box("load"), Box("restore", { key = "tellGuild", element = c.id }))
+      SetTocValue(project, "SavedVariables", "DingDB")
+    end },
+  { key = "counter", label = "Click counter",
+    about = "Variables: every click adds 1, an If Value Is box congratulates you at 10, Reset sets it back.",
+    make = function()
+      local w = Add("Window", nil, "counterWindow", nil, nil, 240, 160, { title = "Counter" })
+      local l = Add("Label", w, "countText", 20, -40, 200, 30, { text = "0", font = "GameFontNormalHuge" })
+      local b = Add("Button", w, "plusOne", 30, -90, 90, 24, { text = "+1", action = "none" })
+      local r = Add("Button", w, "resetIt", 124, -90, 90, 24, { text = "Reset", action = "none" })
+      local ten = Box("ifvalue", { text = "{var.count}", op = "is", cmp = "10" })
+      Chain(Box("click", { element = b.id }), Box("addvar", { key = "count", number = 1 }), Box("settext", { element = l.id, text = "{var.count}" }), ten)
+      LogicLink(ten.id, "yes", Chain(Box("print", { text = "Ten clicks!" }), Box("sound", { number = 8959 })).id)
+      Chain(Box("click", { element = r.id }), Box("setvar", { key = "count", text = "0" }), Box("settext", { element = l.id, text = "0" }))
+      Chain(Box("load"), Box("setvar", { key = "count", text = "0" }))
+    end },
+  { key = "info", label = "Live player info",
+    about = "Every N Seconds plus game info: your health, gold, zone and the time, kept up to date.",
+    make = function()
+      local w = Add("Frame", nil, "infoPanel", nil, nil, 260, 96, { backdrop = "tooltip", movable = true })
+      local a = Add("Label", w, "who", 12, -10, 236, 18, { text = "...", justifyH = "LEFT" })
+      local b = Add("Label", w, "health", 12, -32, 236, 18, { text = "...", justifyH = "LEFT", font = "GameFontHighlight" })
+      local c = Add("Label", w, "where", 12, -54, 236, 18, { text = "...", justifyH = "LEFT", font = "GameFontHighlightSmall" })
+      Chain(Box("every", { number = 1 }), Box("settext", { element = a.id, text = "{player.name}, level {player.level} {player.class}" }),
+        Box("settext", { element = b.id, text = "{player.health} / {player.healthmax} health" }),
+        Box("settext", { element = c.id, text = "{zone} · {time} · {gold} gold" }))
+    end },
+  { key = "slash", label = "Slash command with options",
+    about = "/mytool show, /mytool hide, /mytool say <text>: If Value Is boxes on the words after the command.",
+    make = function()
+      local w = Add("Window", nil, "toolWindow", nil, nil, 260, 120, { title = "My Tool" })
+      Add("Label", w, "help", 16, -40, 228, 60, { text = "/mytool show\n/mytool hide\n/mytool anything else", justifyH = "LEFT", justifyV = "TOP" })
+      local isShow = Box("ifvalue", { text = "{value}", op = "is", cmp = "show" })
+      local isHide = Box("ifvalue", { text = "{value}", op = "is", cmp = "hide" })
+      Chain(Box("slash", { text = "/mytool" }), isShow)
+      LogicLink(isShow.id, "yes", Box("show", { element = w.id }).id)
+      LogicLink(isShow.id, "no", isHide.id)
+      LogicLink(isHide.id, "yes", Box("hide", { element = w.id }).id)
+      LogicLink(isHide.id, "no", Box("print", { text = "You typed: {value}. Try /mytool show or /mytool hide." }).id)
     end },
   { key = "slider", label = "Slider readout",
     about = "A slider and a label: moving the slider writes its number into the label ({value}).",
