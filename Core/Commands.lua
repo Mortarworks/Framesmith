@@ -8,6 +8,7 @@ local HELP = {
   "/fsm  design (start or stop)",
   "/fsm test  test mode: your design works for real (Escape comes back)",
   "/fsm hide  hide the game's UI, only your design stays (Escape brings it back)",
+  "/fsm sample [name]  open a sample project (showcase, slider, greeter, panel, settings, wait)",
   "/fsm projects  your designs: open, new, copy, rename, delete",
   "/fsm new <name>  a new blank project",
   "/fsm open <name>  open a project (part of the name is enough)",
@@ -63,6 +64,16 @@ function RunCommand(msg)
   if cmd == "" or cmd == "design" then OpenFramesmith()
   elseif cmd == "test" then ToggleTestMode()
   elseif cmd == "hide" or cmd == "clean" then ToggleCleanView()
+  elseif cmd == "sample" or cmd == "samples" then
+    local q = (rest or ""):lower()
+    if q == "" then
+      Print("Samples (/fsm sample <name>):")
+      for _, s in ipairs(SAMPLES) do print("  |cffffd100" .. s.key .. "|r  " .. s.label) end
+    else
+      local hit
+      for _, s in ipairs(SAMPLES) do if s.key:find(q, 1, true) or s.label:lower():find(q, 1, true) then hit = hit or s end end
+      if hit then OpenSample(hit.key) else Print("No sample called " .. q .. ".") end
+    end
   elseif cmd == "projects" or cmd == "project" then ToggleProjects()
   elseif cmd == "new" then
     CreateProject(rest ~= "" and rest or "My Design")

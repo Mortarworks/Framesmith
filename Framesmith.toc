@@ -24,6 +24,7 @@ Core\Lint.lua
 Core\Templates.lua
 Core\Toc.lua
 Core\Logic.lua
+Core\Samples.lua
 UI\Theme.lua
 UI\Widgets.lua
 UI\ColorPicker.lua

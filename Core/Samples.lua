@@ -1,0 +1,203 @@
+-- Framesmith by generalwrex. Created 2026-12-03.
+-- Read the LICENSE file before using any of this code.
+-- Framesmith: Core/Samples.lua
+-- Sample projects: small designs with their logic already wired up, to look at, test and pull
+-- apart. Each one opens as a new project of its own (yours to change), with the Logic window open.
+-- /fsm sample, the Samples button in Projects, or Samples in the Logic window.
+
+local ADDON, ns = ...
+ns.env = ns.env or setmetatable({ ADDON = ADDON, ns = ns }, { __index = _G })
+setfenv(1, ns.env)
+
+local function Add(typeKey, parent, name, x, y, w, h, props)
+  local n = AddNode(typeKey, parent and parent.id, x, y, props, w, h)
+  n.name = UniqueName(name)
+  return n
+end
+
+local function Named(name)
+  for _, n in pairs(project.nodes) do if n.name == name then return n end end
+end
+
+-- a chain: first box, then each next one on its out cable
+local function Chain(...)
+  local boxes = { ... }
+  for i = 1, #boxes - 1 do LogicLink(boxes[i].id, "out", boxes[i + 1].id) end
+  return boxes[1]
+end
+
+local function Box(kind, values) return LogicAddBox(kind, 0, 0, values) end
+
+-- an element on a tab page of a Tabs element
+local function OnTab(tabs, page, typeKey, name, x, y, w, h, props)
+  tabs.props.page = page
+  local n = Add(typeKey, tabs, name, x, y, w, h, props)
+  n.tab = page
+  return n
+end
+
+SAMPLES = {
+  { key = "showcase", label = "Showcase: every element and every box",
+    about = "A whole sample addon: a tabbed window with every element type, and logic using every event, action and branch. /showcase toggles it in test mode and in the export.",
+    make = function()
+      local w = Add("Window", nil, "showcase", nil, nil, 440, 330, { title = "Showcase" })
+      local t = Add("Tabs", w, "pages", 10, -28, 420, 292, { tabs = "Controls, Pictures, About" })
+      t.fill, t.inset, t.insetTop = true, 10, 28
+      -- page 1: controls
+      local enable = OnTab(t, 1, "Checkbox", "enableBox", 16, -14, 26, 26, { text = "Enabled", checked = true })
+      local level = OnTab(t, 1, "Slider", "level", 40, -70, 180, 17, { label = "Level", min = 1, max = 60, value = 30, step = 1 })
+      local levelText = OnTab(t, 1, "Label", "levelText", 240, -66, 150, 20, { text = "Level: 30", justifyH = "LEFT", font = "GameFontHighlight" })
+      local progress = OnTab(t, 1, "StatusBar", "progress", 16, -112, 370, 16, { value = 0, color = { 0.25, 0.6, 1, 1 } })
+      local nameBox = OnTab(t, 1, "EditBox", "nameBox", 22, -146, 180, 24, { text = "Natop" })
+      local greet = OnTab(t, 1, "Button", "greet", 214, -146, 100, 24, { text = "Greet", action = "none" })
+      local reset = OnTab(t, 1, "Button", "reset", 318, -146, 70, 24, { text = "Reset", action = "none" })
+      local sizePick = OnTab(t, 1, "Dropdown", "sizePick", 16, -186, 150, 24, { options = "Small, Medium, Large", selected = 2 })
+      local status = OnTab(t, 1, "Label", "status", 180, -190, 210, 18, { text = "Ready.", justifyH = "LEFT", font = "GameFontHighlightSmall", color = { 0.7, 0.7, 0.7, 1 } })
+      -- page 2: pictures and a list
+      OnTab(t, 2, "Texture", "icon", 16, -14, 48, 48, { texture = "Interface\\Icons\\Spell_Arcane_Blink" })
+      OnTab(t, 2, "Label", "iconText", 76, -20, 300, 36, { text = "A picture, a divider, a panel you can show and hide, and a scroll list.", justifyH = "LEFT", justifyV = "TOP" })
+      OnTab(t, 2, "Line", "divider", 16, -72, 370, 2)
+      local infoBtn = OnTab(t, 2, "Button", "infoBtn", 16, -84, 110, 22, { text = "Info panel", action = "none" })
+      local info = OnTab(t, 2, "Frame", "infoPanel", 136, -82, 250, 60, { backdrop = "tooltip" })
+      Add("Label", info, "infoText", 10, -10, 230, 40, { text = "Shown and hidden by an If Shown box.", justifyH = "LEFT", justifyV = "TOP", font = "GameFontHighlightSmall" })
+      local list = OnTab(t, 2, "ScrollFrame", "list", 16, -152, 370, 90, { inner = 200 })
+      for i = 1, 8 do
+        Add("Label", list, "row" .. i, 8, -6 - (i - 1) * 22, 300, 20, { text = "Row " .. i, justifyH = "LEFT", font = "GameFontHighlight" })
+      end
+      -- page 3: about
+      OnTab(t, 3, "Label", "aboutText", 16, -16, 370, 80, { text = "Made with Framesmith. Every box kind is used in this sample's logic: open the Logic window and follow the cables.", justifyH = "LEFT", justifyV = "TOP", font = "GameFontHighlight" })
+      local close = OnTab(t, 3, "Button", "closeBtn", 16, -110, 100, 24, { text = "Close", action = "none" })
+      t.props.page = 1
+
+      -- logic: every event...
+      -- your own code: a helper function made once on load, called later from a click
+      Chain(Box("load"), Box("hide", { element = info.id }), Box("code", { code = table.concat({
+        "-- helpers the other Lua boxes can call",
+        "ShowcaseUtil = ShowcaseUtil or {}",
+        "function ShowcaseUtil.Title(name)",
+        "  name = strtrim(name or \"\")",
+        "  if name == \"\" then return \"Stranger\" end",
+        "  return (name:gsub(\"^%l\", string.upper))",
+        "end",
+        "function ShowcaseUtil.Rank(lvl)",
+        "  if lvl >= 60 then return \"max level\" elseif lvl >= 40 then return \"veteran\" end",
+        "  return \"adventurer\"",
+        "end",
+      }, "\n") }), Box("print", { text = "Showcase loaded. Type /showcase." }))
+      Chain(Box("slash", { text = "/showcase" }), Box("toggle", { element = w.id }))
+      Chain(Box("shown", { element = w.id }), Box("sound", { number = 856 }))
+      Chain(Box("hidden", { element = w.id }), Box("print", { text = "Showcase closed." }))
+      Chain(Box("changed", { element = level.id }), Box("settext", { element = levelText.id, text = "Level: {value}" }))
+      Chain(Box("changed", { element = sizePick.id }), Box("settext", { element = status.id, text = "Size: {value}" }))
+      -- ...every action...
+      Chain(Box("click", { element = greet.id }), Box("print", { text = "Hello, {nameBox}! Level {level}, size {sizePick}." }),
+        Box("setvalue", { element = progress.id, number = 100 }), Box("wait", { number = 1 }),
+        Box("setvalue", { element = progress.id, number = 0 }), Box("settext", { element = status.id, text = "Greeted {nameBox}." }),
+        Box("code", { code = table.concat({
+          "-- your elements are there by name (nameBox, level...), like in the exported code",
+          "local lvl = math.floor(level:GetValue() + 0.5)",
+          "print(ShowcaseUtil.Title(nameBox:GetText()) .. \" is a level \" .. lvl .. \" \" .. ShowcaseUtil.Rank(lvl) .. \".\")",
+        }, "\n") }))
+      Chain(Box("click", { element = reset.id }), Box("check", { element = enable.id, bool = true }),
+        Box("setvalue", { element = level.id, number = 30 }), Box("code", { code = "print(\"Reset (this line is your own Lua)\")" }))
+      Chain(Box("click", { element = close.id }), Box("hide", { element = w.id }))
+      -- ...and both branches
+      local ticked = Box("ifchecked", { element = enable.id })
+      Chain(Box("changed", { element = enable.id }), ticked)
+      LogicLink(ticked.id, "yes", Chain(Box("show", { element = greet.id }), Box("settext", { element = status.id, text = "Enabled." })).id)
+      LogicLink(ticked.id, "no", Chain(Box("hide", { element = greet.id }), Box("settext", { element = status.id, text = "Disabled." })).id)
+      local shownQ = Box("ifshown", { element = info.id })
+      Chain(Box("click", { element = infoBtn.id }), shownQ)
+      LogicLink(shownQ.id, "yes", Box("hide", { element = info.id }).id)
+      LogicLink(shownQ.id, "no", Box("show", { element = info.id }).id)
+      -- and its .toc, ready to export as an addon
+      if SetTocValue then
+        SetTocValue(project, "Title", "Showcase")
+        SetTocValue(project, "Notes", "Every Framesmith element and logic box in one addon.")
+        SetTocValue(project, "Slash", "/showcase")
+      end
+    end },
+  { key = "slider", label = "Slider readout",
+    about = "A slider and a label: moving the slider writes its number into the label ({value}).",
+    make = function()
+      local w = Add("Window", nil, "volumeWindow", nil, nil, 300, 170, { title = "Volume" })
+      local s = Add("Slider", w, "volume", 70, -64, 160, 17, { label = "Volume", min = 0, max = 100, value = 50, step = 1 })
+      local l = Add("Label", w, "readout", 20, -116, 260, 20, { text = "Volume: 50", font = "GameFontHighlight" })
+      Chain(Box("changed", { element = s.id }), Box("settext", { element = l.id, text = "Volume: {value}" }))
+    end },
+  { key = "greeter", label = "Greeter",
+    about = "Type a name, click Say hi: it says hello to that name in chat and plays a sound ({nameBox}).",
+    make = function()
+      local w = Add("Window", nil, "greeter", nil, nil, 300, 160, { title = "Greeter" })
+      Add("Label", w, "askName", 20, -34, 260, 16, { text = "What's your name?", justifyH = "LEFT", font = "GameFontNormalSmall" })
+      Add("EditBox", w, "nameBox", 26, -54, 248, 24)
+      local b = Add("Button", w, "sayHi", 90, -100, 120, 24, { text = "Say hi", action = "none" })
+      Chain(Box("click", { element = b.id }), Box("print", { text = "Hello, {nameBox}!" }), Box("sound", { number = 856 }))
+    end },
+  { key = "panel", label = "Show more / less",
+    about = "A checkbox shows or hides a panel and says so in a label. Uses an If box: yes and no go different ways.",
+    make = function()
+      local w = Add("Window", nil, "morePanel", nil, nil, 320, 230, { title = "Panel" })
+      local c = Add("Checkbox", w, "showMore", 20, -36, 26, 26, { text = "Show more" })
+      local extra = Add("Frame", w, "extra", 20, -72, 280, 96, { backdrop = "tooltip" })
+      Add("Label", extra, "extraText", 12, -12, 256, 70, { text = "Here's more! Untick the box and it goes away again.", justifyH = "LEFT", justifyV = "TOP" })
+      local st = Add("Label", w, "status", 20, -190, 280, 18, { text = "More: off", justifyH = "LEFT" })
+      local check = Box("ifchecked", { element = c.id })
+      Chain(Box("changed", { element = c.id }), check)
+      LogicLink(check.id, "yes", Chain(Box("show", { element = extra.id }), Box("settext", { element = st.id, text = "More: on" })).id)
+      LogicLink(check.id, "no", Chain(Box("hide", { element = extra.id }), Box("settext", { element = st.id, text = "More: off" })).id)
+      Chain(Box("load"), Box("hide", { element = extra.id }))
+    end },
+  { key = "settings", label = "Settings with a slash command",
+    about = "The settings window, hidden at first: /mysettings opens and closes it, Okay says what you picked.",
+    make = function()
+      AddTemplate("settings", nil)
+      local win, okay = Named("settingsWindow"), Named("okay")
+      Chain(Box("load"), Box("hide", { element = win.id }), Box("print", { text = "Type /mysettings to open the settings." }))
+      Chain(Box("slash", { text = "/mysettings" }), Box("toggle", { element = win.id }))
+      Chain(Box("click", { element = okay.id }), Box("print", { text = "Saved: scale {scale}, minimap button {showMinimap}, sounds {playSounds}." }))
+    end },
+  { key = "wait", label = "Countdown",
+    about = "Click Start: the label counts 3, 2, 1, Go! with Wait boxes in between, then a sound.",
+    make = function()
+      local w = Add("Window", nil, "countdown", nil, nil, 240, 150, { title = "Countdown" })
+      local l = Add("Label", w, "count", 20, -40, 200, 40, { text = "Ready?", font = "GameFontNormalHuge" })
+      local b = Add("Button", w, "start", 60, -100, 120, 24, { text = "Start", action = "none" })
+      Chain(Box("click", { element = b.id }),
+        Box("settext", { element = l.id, text = "3" }), Box("wait", { number = 1 }),
+        Box("settext", { element = l.id, text = "2" }), Box("wait", { number = 1 }),
+        Box("settext", { element = l.id, text = "1" }), Box("wait", { number = 1 }),
+        Box("settext", { element = l.id, text = "Go!" }), Box("sound", { number = 8959 }))
+    end },
+}
+SAMPLE_BY_KEY = {}
+for _, s in ipairs(SAMPLES) do SAMPLE_BY_KEY[s.key] = s end
+
+---Open a sample as a new project of its own (with the Logic window, tidied)
+function OpenSample(key)
+  local s = SAMPLE_BY_KEY[key]
+  if not s then return nil end
+  if InCombatLockdown() then Print("After combat.") return nil end
+  CreateProject("Sample: " .. s.label, nil, true)
+  s.make()
+  if not Designing() then StartDesigning() end
+  Changed("design")
+  if ShowLogic then
+    ShowLogic()
+    if LogicTidy then LogicTidy() end
+  end
+  Print("|cffffd100" .. s.label .. "|r: " .. s.about .. " Test runs it; Export > Lua shows the code it turns into.")
+  return project
+end
+
+---The samples as menu items (for Projects, the Logic window and the toolbar)
+function SampleMenuItems()
+  local items = { { title = true, text = "Open a sample (a new project)" } }
+  for _, s in ipairs(SAMPLES) do
+    items[#items + 1] = { text = s.label, tip = s.about, func = function() OpenSample(s.key) end }
+  end
+  return items
+end
+
+ns.stamps = ns.stamps or {}
+ns.stamps["Core/Samples.lua"] = VERSION

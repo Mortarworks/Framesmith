@@ -24,34 +24,78 @@ local ANY = nil
 local TEXTY = { Label = true, Button = true, EditBox = true, Checkbox = true, Window = true }
 local VALUED = { StatusBar = true, Slider = true }
 
--- events (only an out)
-K({ key = "click", group = "When", label = "When clicked", event = true, element = CLICKABLE, color = { 0.85, 0.35, 0.2 },
-  tip = "Starts when a button (or checkbox) is clicked." })
-K({ key = "changed", group = "When", label = "When changed", event = true, element = CHANGES, color = { 0.85, 0.35, 0.2 },
-  tip = "Starts when a checkbox is ticked or unticked, a slider moves, Enter is pressed in a text box, or a dropdown choice is picked." })
-K({ key = "shown", group = "When", label = "When shown", event = true, element = ANY, color = { 0.85, 0.35, 0.2 } })
-K({ key = "hidden", group = "When", label = "When hidden", event = true, element = ANY, color = { 0.85, 0.35, 0.2 } })
-K({ key = "load", group = "When", label = "When the addon loads", event = true, color = { 0.85, 0.35, 0.2 },
-  tip = "Starts once, when everything has been made (test mode: when it starts)." })
-K({ key = "slash", group = "When", label = "Slash command", event = true, text = "/mycommand", color = { 0.85, 0.35, 0.2 },
-  tip = "Starts when someone types this command (in the exported code; in test mode use the box's Run button)." })
+-- events (only an out). say = how the box reads: {el} = its element, {text}, {number}, {bool}, {code}
+local WHEN, DO, IF = { 0.9, 0.45, 0.15 }, { 0.25, 0.55, 0.95 }, { 0.3, 0.75, 0.35 }
+K({ key = "click", group = "When", label = "On Click", lua = "{el}:HookScript(\"OnClick\", ...)", event = true, element = CLICKABLE, color = WHEN,
+  say = "When {el} is clicked", tip = "Starts when a button (or checkbox) is clicked." })
+K({ key = "changed", group = "When", label = "On Change", lua = "{el}: OnValueChanged, OnClick, OnEnterPressed or OnPick", event = true, element = CHANGES, color = WHEN,
+  say = "When {el} changes", tip = "Starts when a checkbox is ticked or unticked, a slider moves, Enter is pressed in a text box, or a dropdown choice is picked. Its new value is {value} in the boxes after it." })
+K({ key = "shown", group = "When", label = "On Show", lua = "{el}:HookScript(\"OnShow\", ...)", event = true, element = ANY, color = WHEN,
+  say = "When {el} shows", tip = "Starts when the element appears (it was hidden, or its window opened)." })
+K({ key = "hidden", group = "When", label = "On Hide", lua = "{el}:HookScript(\"OnHide\", ...)", event = true, element = ANY, color = WHEN,
+  say = "When {el} hides", tip = "Starts when the element is hidden or its window is closed." })
+K({ key = "load", group = "When", label = "On Load", lua = "runs at the end of Create...(), once", event = true, color = WHEN,
+  say = "When the addon loads", tip = "Starts once, when everything has been made (test mode: when it starts)." })
+K({ key = "slash", group = "When", label = "Slash Command", lua = "SLASH_...1 = {text}; SlashCmdList[...]", event = true, text = "/mycommand", color = WHEN,
+  say = "When {text} is typed", tip = "Starts when someone types this command (in the exported code; in test mode use the box's Run button)." })
 -- actions (in and out)
-K({ key = "show", group = "Do", label = "Show", element = ANY, color = { 0.25, 0.55, 0.9 } })
-K({ key = "hide", group = "Do", label = "Hide", element = ANY, color = { 0.25, 0.55, 0.9 } })
-K({ key = "toggle", group = "Do", label = "Show / hide", element = ANY, color = { 0.25, 0.55, 0.9 } })
 local VALUE_TIP = "Put |cffffd100{value}|r in the text for the value that started it (a slider's number, what was typed, the dropdown pick, on / off), or |cffffd100{elementName}|r for any element's value by its name."
-K({ key = "settext", group = "Do", label = "Set text", element = TEXTY, text = "New text", color = { 0.25, 0.55, 0.9 }, tip = VALUE_TIP })
-K({ key = "print", group = "Do", label = "Say in chat", text = "Hello!", color = { 0.25, 0.55, 0.9 }, tip = VALUE_TIP })
-K({ key = "sound", group = "Do", label = "Play a sound", number = 856, color = { 0.25, 0.55, 0.9 },
+K({ key = "show", group = "Do", label = "Show", lua = "{el}:Show()", element = ANY, color = DO, say = "Show {el}" })
+K({ key = "hide", group = "Do", label = "Hide", lua = "{el}:Hide()", element = ANY, color = DO, say = "Hide {el}" })
+K({ key = "toggle", group = "Do", label = "Toggle", lua = "{el}:SetShown(not {el}:IsShown())", element = ANY, color = DO, say = "Toggle {el}" })
+K({ key = "settext", group = "Do", label = "Set Text", lua = "{el}:SetText(...)", element = TEXTY, text = "New text", color = DO,
+  say = "Set {el} text to {text}", tip = VALUE_TIP })
+K({ key = "print", group = "Do", label = "Print", lua = "print(...)", text = "Hello!", color = DO, say = "Print {text}", tip = VALUE_TIP })
+K({ key = "sound", group = "Do", label = "Play Sound", lua = "PlaySound({number})", number = 856, color = DO, say = "Play sound {number}",
   tip = "A sound kit ID (856 = a click, 8959 = raid warning, 12867 = the level-up fanfare)." })
-K({ key = "setvalue", group = "Do", label = "Set value", element = VALUED, number = 50, color = { 0.25, 0.55, 0.9 } })
-K({ key = "check", group = "Do", label = "Tick / untick", element = { Checkbox = true }, bool = true, color = { 0.25, 0.55, 0.9 } })
-K({ key = "wait", group = "Do", label = "Wait", number = 1, color = { 0.55, 0.55, 0.6 }, tip = "Seconds before the next box runs." })
-K({ key = "code", group = "Do", label = "Run Lua", code = "print(\"hi\")", color = { 0.55, 0.4, 0.8 },
+K({ key = "setvalue", group = "Do", label = "Set Value", lua = "{el}:SetValue({number})", element = VALUED, number = 50, color = DO,
+  say = "Set {el} to {number}", tip = "Moves a slider or fills a bar to this number." })
+K({ key = "check", group = "Do", label = "Set Checked", lua = "{el}:SetChecked(...)", element = { Checkbox = true }, bool = true, color = DO, say = "{bool} {el}" })
+K({ key = "wait", group = "Do", label = "Wait", lua = "C_Timer.After({number}, function() ... end)", number = 1, color = { 0.6, 0.6, 0.65 }, say = "Wait {number}s",
+  tip = "Seconds before the next box runs." })
+K({ key = "code", group = "Do", label = "Run Lua", lua = "pasted in as is", code = "print(\"hi\")", color = { 0.6, 0.45, 0.85 }, say = "Lua: {code}",
   tip = "Any Lua. In the exported code it's pasted in as is." })
 -- checks (in, yes, no)
-K({ key = "ifchecked", group = "If", label = "If ticked", element = { Checkbox = true }, branch = true, color = { 0.3, 0.7, 0.35 } })
-K({ key = "ifshown", group = "If", label = "If shown", element = ANY, branch = true, color = { 0.3, 0.7, 0.35 } })
+K({ key = "ifchecked", group = "If", label = "If Checked", lua = "if {el}:GetChecked() then ... else ... end", element = { Checkbox = true }, branch = true, color = IF,
+  say = "If {el} is checked", tip = "Goes on down the yes cable if it's ticked, the no cable if not." })
+K({ key = "ifshown", group = "If", label = "If Shown", lua = "if {el}:IsShown() then ... else ... end", element = ANY, branch = true, color = IF,
+  say = "If {el} is shown", tip = "Goes on down the yes cable if it's showing, the no cable if not." })
+
+---How a box reads, as a sentence ("When okay is clicked", "Change scaleShown's text to ...").
+---plain = no color codes (for code comments); otherwise element names gold, values white, missing red.
+function LogicSentence(box, plain)
+  local k = LOGIC_KINDS[box.kind]
+  if not k then return "?" end
+  local v = box.v or {}
+  local function C(color, s) return plain and s or ("|cff" .. color .. s .. "|r") end
+  local el = v.element and Node(v.element)
+  local fill = {
+    el = el and C("ffd100", el.name) or C("ff6040", "[pick one]"),
+    text = C("ffffff", "\"" .. (tostring(v.text or ""):gsub("|", "||")) .. "\""),
+    number = C("ffffff", tostring(v.number or 0)),
+    bool = v.bool == false and "Uncheck" or "Check",
+    code = C("ffffff", ((v.code or ""):gsub("\n", " "):sub(1, 36))),
+  }
+  return ((k.say or k.label):gsub("{(%w+)}", function(key) return fill[key] end))
+end
+
+---The Lua a box turns into, short (shown under its sentence; the export writes the real thing)
+function LogicLuaHint(box)
+  local k = LOGIC_KINDS[box.kind]
+  if not (k and k.lua) then return "" end
+  local v = box.v or {}
+  local el = v.element and Node(v.element)
+  if box.kind == "changed" and el then
+    local script = (el.type == "Slider" and "OnValueChanged") or (el.type == "EditBox" and "OnEnterPressed")
+      or (el.type == "Dropdown" and "OnPick") or "OnClick"
+    return script == "OnPick" and (el.name .. ".OnPick = function(choice) ...") or (el.name .. ":HookScript(\"" .. script .. "\", ...)")
+  end
+  return (k.lua:gsub("{(%w+)}", function(key)
+    if key == "el" then return el and el.name or "?" end
+    if key == "text" then return "\"" .. tostring(v.text or "") .. "\"" end
+    if key == "number" then return tostring(v.number or 0) end
+  end))
+end
 
 function LogicOuts(kind)
   local k = LOGIC_KINDS[kind]
@@ -63,7 +107,12 @@ function LogicHasIn(kind) local k = LOGIC_KINDS[kind] return k and not k.event e
 
 function Graph(p)
   p = p or project
-  p.graph = p.graph or { nextId = 1, boxes = {}, links = {}, panX = 0, panY = 0 }
+  p.graph = p.graph or { nextId = 1, boxes = {}, links = {}, panX = 0, panY = 0, wide = true }
+  -- boxes got wider (168 -> 200): spread out graphs laid out for the narrow ones, once
+  if not p.graph.wide then
+    for _, b in pairs(p.graph.boxes or {}) do b.x = math.floor((b.x or 0) * 1.25 + 0.5); b.y = math.floor((b.y or 0) * 1.15 + 0.5) end
+    p.graph.wide = true
+  end
   return p.graph
 end
 
@@ -145,7 +194,7 @@ end
 
 -- Imported graphs: only what a graph can hold
 function CleanGraph(t)
-  local g = { nextId = 1, boxes = {}, links = {}, panX = tonumber(t.panX) or 0, panY = tonumber(t.panY) or 0 }
+  local g = { nextId = 1, boxes = {}, links = {}, panX = tonumber(t.panX) or 0, panY = tonumber(t.panY) or 0, wide = t.wide == true or nil }
   for id, b in pairs(type(t.boxes) == "table" and t.boxes or {}) do
     if type(id) == "number" and type(b) == "table" and LOGIC_KINDS[b.kind] then
       local v = {}
@@ -232,7 +281,22 @@ function LogicRunFrom(g, box, depth, src)
     C_Timer.After(math.max(0, tonumber(v.number) or 0), function() Safely("logic wait", LogicRunFrom, g, nextBox, depth + 1, src) end)
     return
   elseif k == "code" then
-    local fn, err = compile(v.code or "", "=logic")
+    -- your elements by name (like the locals in the exported code); everything else is the game's
+    local env = setmetatable({}, {
+      __index = function(_, key)
+        local n = NodeByName(key)
+        if n and WidgetOf(n.id) then return WidgetOf(n.id) end
+        return _G[key]
+      end,
+      __newindex = function(_, key, value) _G[key] = value end,
+    })
+    local fn, err
+    if _VERSION == "Lua 5.1" then
+      fn, err = compile(v.code or "", "=logic")
+      if fn and setfenv then setfenv(fn, env) end
+    else
+      fn, err = load(v.code or "", "=logic", "t", env) -- newer Lua (the test runner)
+    end
     if fn then local ok, e = pcall(fn) if not ok then Print("|cffff5555Run Lua box:|r " .. tostring(e)) end
     else Print("|cffff5555Run Lua box doesn't compile:|r " .. tostring(err)) end
   elseif k == "ifchecked" or k == "ifshown" then
@@ -366,7 +430,7 @@ function LogicLines(ctx, p)
           if box.kind == "changed" then
             script = (el.type == "Slider" and "OnValueChanged") or (el.type == "EditBox" and "OnEnterPressed") or (el.type == "Dropdown" and "OnPick") or "OnClick"
           end
-          lines[#lines + 1] = "-- Logic: " .. k.label:lower() .. " (" .. el.name .. ")"
+          lines[#lines + 1] = "-- Logic: " .. LogicSentence(box, true)
           if script == "OnPick" then
             lines[#lines + 1] = var .. ".OnPick = function()"
           else

@@ -66,6 +66,15 @@ local function Build()
     ShowMenu(self, items)
   end, "New project", "Blank, or starting with a ready-made piece.")
   p.newB:SetPoint("TOPRIGHT", -14, -28)
+  p.samples = SmallButton(p, "Samples", 74, function(self)
+    local items = SampleMenuItems()
+    for _, it in ipairs(items) do
+      local f = it.func
+      if f then it.func = function() f(); p.Refresh() end end
+    end
+    ShowMenu(self, items)
+  end, "Samples", "Ready-made projects with logic and code wired up, from a slider readout to a showcase addon using everything. Each opens as a new project.")
+  p.samples:SetPoint("RIGHT", p.newB, "LEFT", -4, 0)
   local scroll, content = ScrollArea(p)
   scroll:SetPoint("TOPLEFT", 12, -58)
   scroll:SetPoint("BOTTOMRIGHT", -32, 76)
