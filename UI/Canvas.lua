@@ -244,7 +244,7 @@ function DragUpdate()
   if not drag.moved then
     if math.abs(dx) < 3 and math.abs(dy) < 3 then return end
     drag.moved = true
-    Mark()
+    Mark(drag.kind == "move" and ("move " .. ((drag.nodes[1] and drag.nodes[1].n.name) or "")) or ("resize " .. ((drag.nodes[1] and drag.nodes[1].n.name) or "")))
   end
   if drag.kind == "move" then
     local first = drag.nodes[1]

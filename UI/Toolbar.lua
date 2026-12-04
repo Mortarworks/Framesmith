@@ -9,7 +9,7 @@ ns.env = ns.env or setmetatable({ ADDON = ADDON, ns = ns }, { __index = _G })
 setfenv(1, ns.env)
 
 local bar
-TOOL_PANELS = { "palette", "tree", "inspector" }
+TOOL_PANELS = { "palette", "tree", "inspector", "history" }
 
 local function OnOff(v) return v and "|cff40ff40on|r" or "|cff808080off|r" end
 
@@ -33,6 +33,50 @@ local function AlignMenu(owner)
   })
 end
 
+-- File: the usual menu, for projects and getting things out
+function FileMenu(owner)
+  local items = { { title = true, text = project and project.name or "Framesmith" } }
+  local function I(text, func, tip, disabled) items[#items + 1] = { text = text, func = func, tip = tip, disabled = disabled } end
+  local function T(text) items[#items + 1] = { title = true, text = text } end
+  I("New project", function() CreateProject("My Design") end, "A blank project (starts with a frame).")
+  I("Open...", function() ToggleProjects() end, "Every project: open, rename, copy, delete.")
+  I("Samples...", function() ShowMenu(owner, SampleMenuItems()) end, "Ready-made projects with logic, up to a whole addon.")
+  -- the last few you worked on
+  local recent = {}
+  for name, p in pairs(db.projects or {}) do if not (project and name == project.name) then recent[#recent + 1] = p end end
+  table.sort(recent, function(a, b) return (a.modified or 0) > (b.modified or 0) end)
+  if #recent > 0 then
+    T("Recent")
+    for i = 1, math.min(5, #recent) do
+      local name = recent[i].name
+      I(name, function() OpenProject(name) end)
+    end
+  end
+  T("This project")
+  I("Save a copy", function() if project then CreateProject(project.name .. " copy", project) end end, "A copy of it, opened (the original stays as it is).")
+  I("Rename...", function() ToggleProjects() end, "In the Projects window: type the new name and press Enter.")
+  I("Import...", function() ShowImport() end, "Paste exported code, a design string or a Design.lua.")
+  T("Get it out")
+  I("Export Lua...", function() ShowExport("lua") end, "The design as Lua code.")
+  I("Export addon...", function() ShowExport("addonlua") end, "A whole addon: .toc, .lua and Design.lua.")
+  I("Save for the Windows companion", function()
+    local folder = SaveForCompanion(project, "addon")
+    Print(("Saved %s for the companion: /reload, then Write to AddOns in Framesmith Companion."):format(folder))
+  end, "The companion writes the addon folder after /reload.")
+  I("Edit the .toc...", function() ToggleToc() end)
+  T("Make it do things")
+  I("Logic...", function() ToggleLogic() end)
+  I("Code window...", function() ToggleCode() end)
+  I("Test mode", function() EnterTestMode() end, "Escape comes back.")
+  I("Hide game UI", function() EnterCleanView() end, "Only your design on screen. Escape comes back.")
+  T("Framesmith")
+  I("Settings", function() OpenOptions() end)
+  I("Show me around", function() StartTour() end)
+  I("Report a bug", function() ShowBugReport() end)
+  I("Stop designing", function() StopDesigning() end, "Everything is saved as you go.")
+  ShowMenu(owner, items)
+end
+
 local function GridMenu(owner)
   local items = { { title = true, text = "Grid size" } }
   for _, s in ipairs({ 4, 8, 10, 16, 20, 32 }) do
@@ -50,7 +94,7 @@ local function GridMenu(owner)
 end
 
 local function PanelsMenu(owner)
-  local labels = { palette = "Add (palette)", tree = "Elements (tree)", inspector = "Properties" }
+  local labels = { palette = "Toolbox", tree = "Elements (tree)", inspector = "Properties", history = "History (undo / redo)" }
   local items = { { title = true, text = "Panels" } }
   for _, key in ipairs(TOOL_PANELS) do
     items[#items + 1] = { text = labels[key], checked = panels[key] and panels[key]:IsShown(), func = function() TogglePanel(key) end }
@@ -72,6 +116,8 @@ local function Build()
   b.logo:SetPoint("LEFT", 8, 0)
   b.logo:SetTexture(ICON)
   x = 32
+  b.file = Add(SmallButton(b, "File", 50, function(self) FileMenu(self) end, "File",
+    "New, open (and recent ones), samples, save a copy, import, export, the .toc, the companion."), 50, 2)
   b.project = Add(SmallButton(b, "Project", 170, function() ToggleProjects() end, "Projects",
     "Your designs: open, make a new one, rename, copy, delete, import."), 170)
   b.undo = Add(SmallButton(b, "Undo", 52, function() Undo() end, "Undo", "Ctrl+Z"), 52, 2)
@@ -99,7 +145,7 @@ local function Build()
   b.toc = Add(SmallButton(b, ".toc", 48, function() ToggleToc() end, ".toc",
     "The exported addon's .toc: title, saved data, icon, category, dependencies, with ready-made toc templates."), 48, 10)
   b.panels = Add(SmallButton(b, "Panels", 64, function(self) PanelsMenu(self) end, "Panels",
-    "Show or hide Add, Elements and Properties, or put them back where they started."), 64, 2)
+    "Show or hide the Toolbox, Elements and Properties, or put them back where they started."), 64, 2)
   b.settings = Add(SmallButton(b, "Settings", 70, function() OpenOptions() end, "Settings", "Everything Framesmith can do differently."), 70, 2)
   b.help = Add(SmallButton(b, "?", 26, function() StartTour() end, "Show me around", "A short tour of the panels."), 26, 10)
   b.done = Add(SmallButton(b, "Done", 56, function() StopDesigning() end, "Done", "Stop designing. Everything is saved as you go."), 56)
@@ -137,6 +183,7 @@ function ShowTools()
   BuildPalette()
   BuildTree()
   BuildInspector()
+  BuildHistory()
   bar:Show()
   db.toolsHidden = db.toolsHidden or {}
   for _, key in ipairs(TOOL_PANELS) do

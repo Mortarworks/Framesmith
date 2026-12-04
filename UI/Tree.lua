@@ -1,16 +1,17 @@
 -- Framesmith by generalwrex. Created 2026-12-02.
 -- Read the LICENSE file before using any of this code.
 -- Framesmith: UI/Tree.lua
--- The Elements panel: everything in your design as a tree. Click to pick (Ctrl-click for more),
--- drag a row onto a frame to put it inside, or between rows to change the order. The eye starts
--- an element hidden; the arrow folds a frame up.
+-- The Elements panel: everything in your design as a tree, with a search. Click to pick
+-- (Ctrl-click for more), drag a row onto a frame to put it inside, or between rows to change the
+-- order. The eye starts an element hidden; the arrow folds a frame up; the orange badge counts
+-- the logic boxes that use it (click: see them in the Logic window).
 
 local ADDON, ns = ...
 ns.env = ns.env or setmetatable({ ADDON = ADDON, ns = ns }, { __index = _G })
 setfenv(1, ns.env)
 
 local tree
-local ROW = 18
+local ROW = 22
 local rowDrag -- { node, startY }
 
 local function Collapsed(id)
@@ -48,9 +49,19 @@ local function MakeRow(content)
   local r = CreateFrame("Button", nil, content)
   r:SetHeight(ROW)
   r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  r.sel = r:CreateTexture(nil, "BACKGROUND")
+  r.stripe = r:CreateTexture(nil, "BACKGROUND")
+  r.stripe:SetAllPoints()
+  r.stripe:SetColorTexture(1, 1, 1, 0.025)
+  r.sel = r:CreateTexture(nil, "BACKGROUND", nil, 1)
   r.sel:SetAllPoints()
-  r.sel:SetColorTexture(0.2, 0.9, 1, 0.2)
+  r.sel:SetColorTexture(1, 0.82, 0, 0.14)
+  r.selBar = r:CreateTexture(nil, "ARTWORK")
+  r.selBar:SetPoint("TOPLEFT")
+  r.selBar:SetPoint("BOTTOMLEFT")
+  r.selBar:SetWidth(3)
+  r.selBar:SetColorTexture(1, 0.82, 0, 1)
+  -- indent guides (one per level)
+  r.guides = {}
   local hl = r:CreateTexture(nil, "HIGHLIGHT")
   hl:SetAllPoints()
   hl:SetColorTexture(1, 1, 1, 0.08)
@@ -81,6 +92,29 @@ local function MakeRow(content)
   r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   r.text:SetJustifyH("LEFT")
   r.text:SetWordWrap(false)
+  r.kindText = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  r.kindText:SetJustifyH("RIGHT")
+  -- logic tied to it: click to see it in the Logic window
+  r.logic = CreateFrame("Button", nil, r, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  r.logic:SetSize(20, 14)
+  if r.logic.SetBackdrop then
+    r.logic:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    r.logic:SetBackdropColor(0.35, 0.18, 0.05, 1)
+    r.logic:SetBackdropBorderColor(0.9, 0.45, 0.15, 1)
+  end
+  r.logic.text = r.logic:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  r.logic.text:SetPoint("CENTER")
+  r.logic:SetScript("OnClick", function()
+    local n = r.fsNode
+    if not n then return end
+    ShowLogic()
+    ToggleLogicFind(true)
+    local f = LogicFrame().find
+    f.search:SetText(n.name)
+    Safely("logic find", RefreshLogicFind)
+    RefreshLogic()
+  end)
+  TipOn(r.logic, "Logic", function() return r.logic.tip or "" end, "Click: its boxes in the Logic window.")
   r.eye = CreateFrame("Button", nil, r)
   r.eye:SetSize(16, 16)
   r.eye:SetPoint("RIGHT", -2, 0)
@@ -137,10 +171,27 @@ end
 
 function BuildTree()
   if tree then return tree end
-  local p = Panel("FramesmithTree", { title = "Elements", w = 256, h = 330, key = "tree", resizable = true, minW = 256, minH = 160, maxW = 460, strata = TOOL_STRATA })
+  local p = Panel("FramesmithTree", { title = "Elements", w = 270, h = 360, key = "tree", resizable = true, minW = 250, minH = 180, maxW = 460, strata = TOOL_STRATA })
   p.close:SetScript("OnClick", function() TogglePanel("tree", false) end)
+  p.search = TextField(p, 200, nil)
+  p.search:SetPoint("TOPLEFT", 16, -30)
+  p.search:SetPoint("TOPRIGHT", -60, -30)
+  p.search:HookScript("OnTextChanged", function() RefreshTree() end)
+  p.search:HookScript("OnEscapePressed", function(self) self:SetText("") end)
+  p.search:HookScript("OnEnterPressed", function()
+    local r = p.rows[1]
+    if r and r:IsShown() and r.fsNode then Select(r.fsNode.id) end
+  end)
+  TipOn(p.search, "Find", "Part of a name, a type or its text (gre finds the Greet button). Enter picks the first.")
+  p.searchHint = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  p.searchHint:SetPoint("LEFT", p.search, "LEFT", 6, 0)
+  p.searchHint:SetText("Find...")
+  p.search:HookScript("OnEditFocusGained", function() p.searchHint:Hide() end)
+  p.search:HookScript("OnEditFocusLost", function() RefreshTree() end)
+  p.count = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  p.count:SetPoint("LEFT", p.search, "RIGHT", 8, 0)
   local scroll, content = ScrollArea(p)
-  scroll:SetPoint("TOPLEFT", 8, -28)
+  scroll:SetPoint("TOPLEFT", 8, -56)
   scroll:SetPoint("BOTTOMRIGHT", -28, 40)
   content:SetWidth(194)
   p.scroll, p.content = scroll, content
@@ -149,16 +200,16 @@ function BuildTree()
   p.empty:SetPoint("TOPLEFT", 4, -4)
   p.empty:SetWidth(180)
   p.empty:SetJustifyH("LEFT")
-  p.empty:SetText("Nothing here yet. Click something in Add.")
+  p.empty:SetText("Nothing here yet. Click (or drag) something in the Toolbox.")
   -- order and nesting by button too (no dragging needed)
   local function Sel() return FirstSelected() end
-  p.up = SmallButton(p, "Up", 40, function() local n = Sel() if n then Edit("up", ReorderNode, n, -1) end end,
+  p.up = FlatButton(p, "Up", 36, nil, function() local n = Sel() if n then Edit("up", ReorderNode, n, -1) end end,
     "Up", "Earlier among its siblings (drawn under them).", 20)
   p.up:SetPoint("BOTTOMLEFT", 8, 12)
-  p.down = SmallButton(p, "Down", 46, function() local n = Sel() if n then Edit("down", ReorderNode, n, 1) end end,
+  p.down = FlatButton(p, "Down", 42, nil, function() local n = Sel() if n then Edit("down", ReorderNode, n, 1) end end,
     "Down", "Later among its siblings (drawn on top).", 20)
   p.down:SetPoint("LEFT", p.up, "RIGHT", 2, 0)
-  p.indent = SmallButton(p, "In", 34, function()
+  p.indent = FlatButton(p, "In", 30, nil, function()
     local n = Sel()
     if not n then return end
     local list = SiblingsOf(n)
@@ -170,7 +221,7 @@ function BuildTree()
     Print("Put a frame above it first: In moves it into the frame above.")
   end, "In", "Into the frame just above it in the list.", 20)
   p.indent:SetPoint("LEFT", p.down, "RIGHT", 2, 0)
-  p.outdent = SmallButton(p, "Out", 40, function()
+  p.outdent = FlatButton(p, "Out", 34, nil, function()
     local n = Sel()
     if not (n and n.parent) then return end
     local parent = ParentOf(n)
@@ -179,8 +230,10 @@ function BuildTree()
     Edit("out", MoveNode, n, grand and grand.id or nil, (IndexIn(list, parent.id) or #list) + 1)
   end, "Out", "Out of its frame (right after it).", 20)
   p.outdent:SetPoint("LEFT", p.indent, "RIGHT", 2, 0)
-  p.del = SmallButton(p, "Delete", 52, function() DeleteSelected() end, "Delete", "The picked elements and what's inside them. Ctrl+Z brings them back.", 20)
-  p.del:SetPoint("BOTTOMRIGHT", -20, 12)
+  p.dup = FlatButton(p, "Copy", 40, { 0.4, 0.7, 1 }, function() Duplicate() end, "Duplicate", "A copy of the picked elements, next to them (Ctrl+D).", 20)
+  p.dup:SetPoint("LEFT", p.outdent, "RIGHT", 6, 0)
+  p.del = FlatButton(p, "Delete", 50, { 1, 0.35, 0.3 }, function() DeleteSelected() end, "Delete", "The picked elements and what's inside them. Ctrl+Z brings them back.", 20)
+  p.del:SetPoint("BOTTOMRIGHT", -14, 12)
   p.Refresh = RefreshTree
   p.OnResized = RefreshTree
   p:HookScript("OnShow", RefreshTree)
@@ -190,13 +243,39 @@ end
 
 function RefreshTree()
   if not (tree and tree:IsShown() and project) then return end
+  local q = (tree.search:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  tree.searchHint:SetShown(q == "" and not tree.search:HasFocus())
+  -- searching: the matches and the frames they're in
+  local keep
+  if q ~= "" then
+    keep = {}
+    for id, n in pairs(project.nodes) do
+      local hit = FuzzyScore(n.name, q) or FuzzyScore(TYPES[n.type].label, q)
+      local own = Prop(n, "text") or Prop(n, "title") or Prop(n, "label")
+      if not hit and type(own) == "string" and own ~= "" then hit = FuzzyScore(own, q) end
+      if hit then
+        keep[id] = true
+        local p = ParentOf(n)
+        while p do keep[p.id] = true; p = ParentOf(p) end
+      end
+    end
+  end
+  -- logic boxes per element
+  local logicCount = {}
+  for _, b in pairs(project.graph and project.graph.boxes or {}) do
+    if b.v and b.v.element then logicCount[b.v.element] = (logicCount[b.v.element] or 0) + 1 end
+  end
   local list = {}
+  local total = 0
   local function Add(ids, depth)
     for _, id in ipairs(ids) do
       local n = Node(id)
       if n then
-        list[#list + 1] = { n = n, depth = depth }
-        if not Collapsed(id) then Add(n.children, depth + 1) end
+        total = total + 1
+        if not keep or keep[id] then
+          list[#list + 1] = { n = n, depth = depth }
+          if keep or not Collapsed(id) then Add(n.children, depth + 1) end
+        end
       end
     end
   end
@@ -211,7 +290,18 @@ function RefreshTree()
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
     r:SetWidth(w)
-    local indent = item.depth * 12
+    local indent = item.depth * 14
+    -- the guide lines for the levels it's under
+    for d = 1, item.depth do
+      local gl = r.guides[d]
+      if not gl then gl = r:CreateTexture(nil, "BORDER"); gl:SetColorTexture(1, 1, 1, 0.09); gl:SetWidth(1); r.guides[d] = gl end
+      gl:ClearAllPoints()
+      gl:SetPoint("TOPLEFT", (d - 1) * 14 + 7, 0)
+      gl:SetPoint("BOTTOMLEFT", (d - 1) * 14 + 7, 0)
+      gl:Show()
+    end
+    for d = item.depth + 1, #r.guides do r.guides[d]:Hide() end
+    r.stripe:SetShown(i % 2 == 0)
     r.fold:ClearAllPoints()
     r.fold:SetPoint("LEFT", indent, 0)
     local container = IsContainer(n) and #n.children > 0
@@ -220,9 +310,20 @@ function RefreshTree()
     r.icon:ClearAllPoints()
     r.icon:SetPoint("LEFT", indent + 15, 0)
     r.icon:SetTexture(TYPES[n.type].icon)
+    -- right side: logic badge, the type, the eye
+    local lc = logicCount[n.id] or 0
+    r.logic:SetShown(lc > 0)
+    r.logic.text:SetText(lc)
+    r.logic.tip = lc == 1 and "1 logic box uses it." or (lc .. " logic boxes use it.")
+    r.logic:ClearAllPoints()
+    r.logic:SetPoint("RIGHT", r.eye, "LEFT", -3, 0)
+    r.kindText:ClearAllPoints()
+    r.kindText:SetPoint("RIGHT", lc > 0 and r.logic or r.eye, "LEFT", -4, 0)
+    r.kindText:SetText(TYPES[n.type].label)
+    r.kindText:SetShown((tree:GetWidth() or 0) > 230)
     r.text:ClearAllPoints()
-    r.text:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
-    r.text:SetPoint("RIGHT", r.eye, "LEFT", -2, 0)
+    r.text:SetPoint("LEFT", r.icon, "RIGHT", 5, 0)
+    r.text:SetPoint("RIGHT", r.kindText:IsShown() and r.kindText or r.eye, "LEFT", -4, 0)
     local tab = ""
     if n.tab and ParentOf(n) and ParentOf(n).type == "Tabs" then
       local names = SplitList(Prop(ParentOf(n), "tabs"))
@@ -232,17 +333,21 @@ function RefreshTree()
     r.eye.tex:SetTexture(n.hidden and "Interface\\Buttons\\UI-CheckBox-Check-Disabled" or "Interface\\Buttons\\UI-CheckBox-Check")
     r.eye.tex:SetAlpha(n.hidden and 0.4 or 0.9)
     r.sel:SetShown(IsSelected(n.id))
+    r.selBar:SetShown(IsSelected(n.id))
     r:Show()
   end
   for i = #list + 1, #tree.rows do tree.rows[i]:Hide(); tree.rows[i].fsNode = nil end
   tree.content:SetHeight(math.max(10, #list * ROW))
   tree.empty:SetShown(#list == 0)
+  tree.empty:SetText(q ~= "" and ("Nothing called \"" .. q .. "\".") or "Nothing here yet. Click (or drag) something in the Toolbox.")
+  tree.count:SetText(keep and (#list .. " / " .. total) or (total .. (total == 1 and " element" or "")))
   local one = #selOrder == 1
   tree.up:SetEnabled(one)
   tree.down:SetEnabled(one)
   tree.indent:SetEnabled(one)
   tree.outdent:SetEnabled(one and FirstSelected() and FirstSelected().parent ~= nil or false)
   tree.del:SetEnabled(#selOrder > 0)
+  tree.dup:SetEnabled(#selOrder > 0)
 end
 OnChanged(function(what) if what ~= "drag" then RefreshTree() end end)
 

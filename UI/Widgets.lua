@@ -55,7 +55,44 @@ function SmallButton(parent, text, width, onClick, tipTitle, tipText, height)
   local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
   b:SetSize(width, height or 22)
   b:SetText(text)
+  -- long text ends in "..." inside the button instead of running off its sides
+  local fs = b.GetFontString and b:GetFontString()
+  if fs then
+    fs:ClearAllPoints()
+    fs:SetPoint("LEFT", 5, 0)
+    fs:SetPoint("RIGHT", -5, 0)
+    fs:SetWordWrap(false)
+  end
   if onClick then b:SetScript("OnClick", function(...) Safely("button " .. text, onClick, ...) end) end
+  if tipTitle then TipOn(b, tipTitle, tipText) end
+  return b
+end
+
+-- A flat button (a colored edge, dark fill, lights up on hover): the newer windows use these
+-- instead of the game's red panel buttons
+function FlatButton(parent, text, width, color, onClick, tipTitle, tipText, height)
+  color = color or { 0.6, 0.65, 0.75 }
+  local b = CreateFrame("Button", nil, parent, BD)
+  b:SetSize(width, height or 22)
+  if b.SetBackdrop then
+    b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    b:SetBackdropColor(color[1] * 0.18, color[2] * 0.18, color[3] * 0.18, 0.95)
+    b:SetBackdropBorderColor(color[1], color[2], color[3], 0.9)
+  end
+  b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  b.text:SetPoint("LEFT", 4, 0)
+  b.text:SetPoint("RIGHT", -4, 0)
+  b.text:SetWordWrap(false)
+  b.text:SetText(text)
+  local hl = b:CreateTexture(nil, "HIGHLIGHT")
+  hl:SetPoint("TOPLEFT", 1, -1)
+  hl:SetPoint("BOTTOMRIGHT", -1, 1)
+  hl:SetColorTexture(color[1], color[2], color[3], 0.3)
+  function b:SetText(t) self.text:SetText(t) end
+  function b:GetText() return self.text:GetText() end
+  b:HookScript("OnEnable", function(self) self.text:SetAlpha(1) end)
+  b:HookScript("OnDisable", function(self) self.text:SetAlpha(0.35) end)
+  if onClick then b:SetScript("OnClick", function(...) Safely("button " .. tostring(text), onClick, ...) end) end
   if tipTitle then TipOn(b, tipTitle, tipText) end
   return b
 end
@@ -289,6 +326,7 @@ function HideMenu() if menu then menu:Hide() end end
 DEFAULT_SPOTS = {
   toolbar = { "TOP", "TOP", 0, -6 },
   palette = { "TOPLEFT", "TOPLEFT", 16, -56 },
+  history = { "BOTTOMRIGHT", "BOTTOMRIGHT", -16, 16 },
   tree = { "BOTTOMLEFT", "BOTTOMLEFT", 16, 80 },
   inspector = { "TOPRIGHT", "TOPRIGHT", -16, -250 }, -- under the minimap
   projects = { "CENTER", "CENTER", 0, 40 },

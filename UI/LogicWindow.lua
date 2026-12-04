@@ -307,7 +307,7 @@ local function MakeBox(w)
     RaiseBox(w, f, w.topLevel)
     local x, y = Cursor(w)
     dragging = { id = f.box.id, sx = x, sy = y, x = f.box.x, y = f.box.y }
-    Mark()
+    Mark("logic move")
   end)
   f.head:SetScript("OnMouseUp", function() if dragging and dragging.id then dragging = nil; Changed("logic move") end end)
   f.head:SetScript("OnClick", function(self, mouse)
@@ -572,7 +572,7 @@ function LogicExample()
   end)
   local x, y = NextBoxSpot(win)
   local first
-  Mark()
+  Mark("logic example")
   if slider and label then
     first = LogicAddBox("changed", x, y, { element = slider.id })
     local b = LogicAddBox("settext", x + BOX_W + 50, y, { element = label.id, text = "Value: {value}" })

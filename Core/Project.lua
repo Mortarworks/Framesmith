@@ -165,10 +165,13 @@ local function Restore(s)
   selOrder = order
 end
 
----Remember how things are now (for Undo). Call before changing anything.
-function Mark()
+---Remember how things are now (for Undo). Call before changing anything. label: what the change
+---is (the History box shows it)
+function Mark(label)
   if not project then return end
-  undo[#undo + 1] = Snapshot()
+  local snap = Snapshot()
+  snap.label, snap.at = label or "change", time()
+  undo[#undo + 1] = snap
   while #undo > (Settings().undoSteps or 60) do table.remove(undo, 1) end
   redo = {}
 end
@@ -176,7 +179,7 @@ end
 ---Mark, run fn, then redraw. fn changes the project.
 function Edit(label, fn, ...)
   if not project then return end
-  Mark()
+  Mark(label)
   local ok = Safely(label, fn, ...)
   Changed(label)
   return ok
@@ -186,16 +189,39 @@ function CanUndo() return #undo > 0 end
 function CanRedo() return #redo > 0 end
 function Undo()
   if not (project and #undo > 0) then return end
-  redo[#redo + 1] = Snapshot()
-  Restore(table.remove(undo))
+  local back = table.remove(undo)
+  local snap = Snapshot()
+  snap.label, snap.at = back.label, back.at
+  redo[#redo + 1] = snap
+  Restore(back)
   Changed("undo")
 end
 function Redo()
   if not (project and #redo > 0) then return end
-  undo[#undo + 1] = Snapshot()
-  Restore(table.remove(redo))
+  local fwd = table.remove(redo)
+  local snap = Snapshot()
+  snap.label, snap.at = fwd.label, fwd.at
+  undo[#undo + 1] = snap
+  Restore(fwd)
   Changed("redo")
 end
+
+---The steps you can undo (newest first) and redo (next first): { label, at }
+function UndoSteps()
+  local list = {}
+  for i = #undo, 1, -1 do list[#list + 1] = { label = undo[i].label or "change", at = undo[i].at } end
+  return list
+end
+function RedoSteps()
+  local list = {}
+  for i = #redo, 1, -1 do list[#list + 1] = { label = redo[i].label or "change", at = redo[i].at } end
+  return list
+end
+---Undo n steps at once (the History box), or redo n
+function UndoTimes(n) for _ = 1, n or 1 do if #undo == 0 then break end Undo() end end
+function RedoTimes(n) for _ = 1, n or 1 do if #redo == 0 then break end Redo() end end
+---Opening another project starts its history fresh
+function ClearHistory() undo, redo = {}, {} end
 
 ------------------------------------------------------------------------
 -- Nodes and the tree

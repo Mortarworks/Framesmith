@@ -32,12 +32,21 @@ local function FieldRow(content)
   r.field:SetPoint("LEFT", FIELD_X + 6, 0)
   r.field:SetPoint("RIGHT", -4, 0)
   r.field.fsRevert = function() if r.refresh then r.refresh() end end
-  r.toggle = CreateFrame("Button", nil, r)
+  -- a second number box (Size: W and H, Position: X and Y on one row)
+  r.field2 = TextField(r, 60, function(text) if r.commit2 then r.commit2(text) end end)
+  r.field2.fsRevert = function() if r.refresh then r.refresh() end end
+  r.cap1 = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  r.cap2 = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  -- on / off switches look like pills
+  r.toggle = CreateFrame("Button", nil, r, BackdropTemplateMixin and "BackdropTemplate" or nil)
   r.toggle:SetPoint("LEFT", FIELD_X, 0)
   r.toggle:SetPoint("RIGHT", -4, 0)
   r.toggle:SetHeight(18)
+  if r.toggle.SetBackdrop then
+    r.toggle:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+  end
   r.toggle.text = r.toggle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  r.toggle.text:SetPoint("LEFT", 4, 0)
+  r.toggle.text:SetPoint("LEFT", 6, 0)
   local thl = r.toggle:CreateTexture(nil, "HIGHLIGHT")
   thl:SetAllPoints()
   thl:SetColorTexture(1, 1, 1, 0.08)
@@ -70,10 +79,43 @@ local function FieldRow(content)
   return r
 end
 
+-- a switch's look: green pill when on, gray when off
+function SetPill(r, on, text)
+  r.toggle.text:SetText(text or (on and "on" or "off"))
+  if r.toggle.SetBackdropColor then
+    if on then r.toggle:SetBackdropColor(0.14, 0.38, 0.18, 1); r.toggle:SetBackdropBorderColor(0.4, 0.9, 0.45, 1)
+    else r.toggle:SetBackdropColor(0.1, 0.1, 0.12, 1); r.toggle:SetBackdropBorderColor(0.35, 0.35, 0.4, 1) end
+  end
+end
+
 local function UseRow(i, label, kind)
   local r = rows[i]
   if not r then r = FieldRow(insp.content); rows[i] = r end
   r.label:SetText(label)
+  r.field2:SetShown(kind == "pair")
+  r.cap1:SetShown(kind == "pair")
+  r.cap2:SetShown(kind == "pair")
+  r.commit2 = nil
+  if kind == "pair" then
+    local avail = (insp.content:GetWidth() or 232) - FIELD_X - 8
+    local half = math.floor(avail / 2) - 14
+    r.cap1:ClearAllPoints()
+    r.cap1:SetPoint("LEFT", FIELD_X + 2, 0)
+    r.field:ClearAllPoints()
+    r.field:SetPoint("LEFT", FIELD_X + 16, 0)
+    r.field:SetWidth(half)
+    r.cap2:ClearAllPoints()
+    r.cap2:SetPoint("LEFT", r.field, "RIGHT", 8, 0)
+    r.field2:ClearAllPoints()
+    r.field2:SetPoint("LEFT", r.cap2, "RIGHT", 6, 0)
+    r.field2:SetPoint("RIGHT", -4, 0)
+    r.field:Show()
+    r.toggle:Hide(); r.choice:Hide(); r.swatch:Hide(); r.icon:Hide()
+    r.commit, r.click, r.clear, r.refresh, r.tip, r.live = nil, nil, nil, nil, nil, nil
+    r.kind = kind
+    r:Show()
+    return r
+  end
   r.field:SetShown(kind == "text" or kind == "number" or kind == "texture")
   r.toggle:SetShown(kind == "bool")
   r.choice:SetShown(kind == "choice")
@@ -135,7 +177,7 @@ end
 ------------------------------------------------------------------------
 function BuildInspector()
   if insp then return insp end
-  local p = Panel("FramesmithInspector", { title = "Properties", w = 270, h = 600, key = "inspector", resizable = true, minW = 240, minH = 220, maxW = 460, strata = TOOL_STRATA })
+  local p = Panel("FramesmithInspector", { title = "Properties", w = 270, h = 540, key = "inspector", resizable = true, minW = 240, minH = 220, maxW = 460, strata = TOOL_STRATA })
   p.close:SetScript("OnClick", function() TogglePanel("inspector", false) end)
   local scroll, content = ScrollArea(p)
   scroll:SetPoint("TOPLEFT", 8, -28)
@@ -144,19 +186,94 @@ function BuildInspector()
   p.scroll, p.content = scroll, content
   insp = p
 
-  p.head = content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  p.head:SetPoint("TOPLEFT", 2, -2)
-  p.head:SetPoint("TOPRIGHT", -2, -2)
+  -- the card on top: the element's icon, name, where it is, and quick buttons
+  p.card = CreateFrame("Frame", nil, content, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  p.card:SetPoint("TOPLEFT", 0, 0)
+  p.card:SetPoint("TOPRIGHT", 0, 0)
+  p.card:SetHeight(70)
+  if p.card.SetBackdrop then
+    p.card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    p.card:SetBackdropColor(1, 1, 1, 0.04)
+    p.card:SetBackdropBorderColor(1, 0.82, 0, 0.25)
+  end
+  p.cardIcon = p.card:CreateTexture(nil, "ARTWORK")
+  p.cardIcon:SetSize(30, 30)
+  p.cardIcon:SetPoint("TOPLEFT", 6, -6)
+  p.cardIcon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  p.head = p.card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  p.head:SetPoint("TOPLEFT", p.cardIcon, "TOPRIGHT", 8, -1)
+  p.head:SetPoint("RIGHT", -6, 0)
   p.head:SetJustifyH("LEFT")
-  p.sub = content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  p.sub:SetPoint("TOPLEFT", p.head, "BOTTOMLEFT", 0, -2)
-  p.sub:SetPoint("TOPRIGHT", p.head, "BOTTOMRIGHT", 0, -2)
+  p.head:SetWordWrap(false)
+  p.sub = p.card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  p.sub:SetPoint("TOPLEFT", p.head, "BOTTOMLEFT", 0, -3)
+  p.sub:SetPoint("RIGHT", -6, 0)
   p.sub:SetJustifyH("LEFT")
+  local function Sel1() return FirstSelected() end
+  p.qCopy = FlatButton(p.card, "Copy", 44, { 0.4, 0.7, 1 }, function() Duplicate() end, "Duplicate", "A copy next to it (Ctrl+D).", 18)
+  p.qCopy:SetPoint("BOTTOMLEFT", 6, 6)
+  p.qCenter = FlatButton(p.card, "Center", 50, nil, function()
+    local n = Sel1()
+    if not n or n.fill then return end
+    Edit("center " .. n.name, function() n.anchor.point, n.anchor.relPoint, n.anchor.rel, n.anchor.x, n.anchor.y = "CENTER", "CENTER", nil, 0, 0 end)
+  end, "Center", "Right in the middle of its frame (or the screen).", 18)
+  p.qCenter:SetPoint("LEFT", p.qCopy, "RIGHT", 3, 0)
+  p.qLogic = FlatButton(p.card, "Logic", 46, { 0.9, 0.45, 0.15 }, function()
+    local n = Sel1()
+    if not n then return end
+    -- the right event for it (clicked / changed / shown), wired from the Logic window
+    local kind = (n.type == "Button") and "click" or ((n.type == "Checkbox" or n.type == "Slider" or n.type == "EditBox" or n.type == "Dropdown" or n.type == "ScrollFrame") and "changed") or "shown"
+    local w = ShowLogic()
+    local has
+    for _, b in pairs(Graph().boxes) do if b.kind == kind and b.v.element == n.id then has = b end end
+    if not has then
+      local x, y = NextBoxSpot(w)
+      has = LogicAddBox(kind, x, y, { element = n.id })
+    end
+    if has and FocusLogicBox then FocusLogicBox(has.id) end
+  end, "Logic", "Opens the Logic window on this element's event (On Click, On Change or On Show), adding it if there isn't one yet.", 18)
+  p.qLogic:SetPoint("LEFT", p.qCenter, "RIGHT", 3, 0)
+  p.qDel = FlatButton(p.card, "Delete", 48, { 1, 0.35, 0.3 }, function() DeleteSelected() end, "Delete", "It and what's inside it. Ctrl+Z brings it back.", 18)
+  p.qDel:SetPoint("BOTTOMRIGHT", -6, 6)
 
-  p.hPlace = Heading(content, "Where it sits", 228)
-  p.hLook = Heading(content, "Look", 228)
-  p.hLayer = Heading(content, "Layer", 228)
-  p.hLine = Heading(content, "Line up", 228)
+  -- the sections: a colored bar and a name, click to fold
+  db.inspFolded = db.inspFolded or {}
+  local function Section(key, text, color)
+    local h = CreateFrame("Button", nil, content)
+    h:SetHeight(20)
+    h.bar = h:CreateTexture(nil, "ARTWORK")
+    h.bar:SetPoint("LEFT", 0, 0)
+    h.bar:SetSize(3, 14)
+    h.bar:SetColorTexture(color[1], color[2], color[3], 1)
+    h.fs = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    h.fs:SetPoint("LEFT", 8, 0)
+    h.fs:SetText(text)
+    h.fs:SetTextColor(color[1], color[2], color[3])
+    h.arrow = h:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    h.arrow:SetPoint("RIGHT", -4, 0)
+    h.line = h:CreateTexture(nil, "BORDER")
+    h.line:SetHeight(1)
+    h.line:SetPoint("LEFT", h.fs, "RIGHT", 6, 0)
+    h.line:SetPoint("RIGHT", h.arrow, "LEFT", -6, 0)
+    h.line:SetColorTexture(color[1], color[2], color[3], 0.25)
+    local hl = h:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.05)
+    h:SetScript("OnClick", function()
+      db.inspFolded[key] = not db.inspFolded[key] or nil
+      RefreshInspector()
+    end)
+    TipOn(h, text, "Click to fold or unfold.")
+    h.key = key
+    -- (kept as a Heading look-alike: fs + line)
+    h:SetWidth(228)
+    return h
+  end
+  p.hName = Section("name", "Name", { 0.85, 0.85, 0.9 })
+  p.hPlace = Section("place", "Size & place", { 0.4, 0.75, 1 })
+  p.hLook = Section("look", "Look", { 1, 0.82, 0 })
+  p.hLayer = Section("layer", "Layer", { 0.7, 0.55, 1 })
+  p.hLine = Section("line", "Line up", { 0.4, 0.9, 0.5 })
 
   -- anchors
   p.anchorBox = CreateFrame("Frame", nil, content)
@@ -189,14 +306,7 @@ function BuildInspector()
   end, "Sticks to what", "Its frame, or another element in the same frame (it then moves when that one moves).", 20)
   p.relTo:SetPoint("TOPLEFT", 164, -14)
   p.relTo:SetWidth(64)
-  p.center = SmallButton(p.anchorBox, "Center", 64, function()
-    local n = FirstSelected()
-    if not n or n.fill then return end
-    Edit("center", function()
-      n.anchor.point, n.anchor.relPoint, n.anchor.rel, n.anchor.x, n.anchor.y = "CENTER", "CENTER", nil, 0, 0
-    end)
-  end, "Center", "Puts it right in the middle of its frame (the middle of the screen for things on the screen).", 20)
-  p.center:SetPoint("TOPLEFT", 164, -40)
+  p.center = p.qCenter
   p.anchorNote = p.anchorBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   p.anchorNote:SetPoint("TOPLEFT", 0, -78)
   p.anchorNote:SetPoint("RIGHT", p.anchorBox, "RIGHT", 0, 0)
@@ -241,7 +351,7 @@ local function TypeProps(node, start, y)
         r.refresh = function() r.field:Set(Value() or 0) end
         r.commit = function(text) local v = tonumber(text) if v then ChangeProp(node, prop.key, v) else r.refresh() end end
       elseif prop.kind == "bool" then
-        r.refresh = function() r.toggle.text:SetText(Value() and "|cff40ff40on|r" or "|cff808080off|r") end
+        r.refresh = function() SetPill(r, Value() and true or false) end
         r.click = function() ChangeProp(node, prop.key, not Value()) end
       elseif prop.kind == "choice" or prop.kind == "font" then
         local choices = prop.kind == "font" and FONTS or prop.choices
@@ -255,7 +365,7 @@ local function TypeProps(node, start, y)
         r.click = function()
           local c = Value() or { 1, 1, 1, 1 }
           local before = CopyDeep(node.props[prop.key])
-          Mark()
+          Mark("color " .. prop.label:lower())
           ShowColorPicker({ title = node.name .. ": " .. prop.label, r = c[1], g = c[2], b = c[3], a = c[4],
             onChange = function(cr, cg, cb, ca) node.props[prop.key] = { cr, cg, cb, ca or c[4] or 1 }; Changed("color") end,
             onCancel = function() node.props[prop.key] = before; Changed("color") end })
@@ -297,34 +407,54 @@ function RefreshInspector(what)
   content:SetWidth(math.max(200, (insp:GetWidth() or 270) - 38))
   local sel = Selected()
   for _, r in ipairs(rows) do r:Hide() end
-  for _, k in ipairs({ "hPlace", "hLook", "hLayer", "hLine", "anchorBox", "lineBox" }) do insp[k]:Hide() end
+  for _, k in ipairs({ "hName", "hPlace", "hLook", "hLayer", "hLine", "anchorBox", "lineBox" }) do insp[k]:Hide() end
+  local folded = db.inspFolded or {}
+  local function Section(h, y0)
+    h:ClearAllPoints()
+    h:SetPoint("TOPLEFT", 0, -y0)
+    h:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -y0)
+    h:Show()
+    h.arrow:SetText(folded[h.key] and "+" or "-")
+    return y0 + 22, not folded[h.key]
+  end
   local y = 0
+  local quick = { insp.qCopy, insp.qCenter, insp.qLogic, insp.qDel }
   if #sel == 0 then
     shownNode = nil
+    insp.cardIcon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+    insp.cardIcon:SetAlpha(0.3)
     insp.head:SetText("Nothing picked")
-    insp.sub:SetText("Click an element on the screen or in Elements. Add puts new ones in the picked frame.")
-    insp.sub:SetWordWrap(true)
+    insp.sub:SetText("Click an element on the screen or in Elements.")
+    for _, b in ipairs(quick) do b:Hide() end
+    insp.card:SetHeight(48)
     content:SetHeight(60)
     for _, r in ipairs(rows) do r:Hide() end
     return
   end
-  insp.sub:SetWordWrap(false)
+  insp.cardIcon:SetAlpha(1)
+  for _, b in ipairs(quick) do b:Show() end
+  insp.card:SetHeight(70)
   if #sel > 1 then
     shownNode = nil
+    insp.cardIcon:SetTexture(TYPES[sel[1].type].icon)
     insp.head:SetText(#sel .. " picked")
-    insp.sub:SetText("Lined up to the first one you picked: " .. sel[1].name)
-    y = 40
-    y = Place(insp.hLine, y, 20)
-    y = Place(insp.lineBox, y, 100)
+    insp.sub:SetText("Lined up to the first: " .. sel[1].name)
+    insp.qCenter:Hide(); insp.qLogic:Hide()
+    y = 78
+    local open
+    y, open = Section(insp.hLine, y)
+    if open then y = Place(insp.lineBox, y, 100) end
     content:SetHeight(y)
     return
   end
   local n = sel[1]
   shownNode = n
   local t = TYPES[n.type]
+  insp.cardIcon:SetTexture(t.icon)
   insp.head:SetText(n.name)
   insp.sub:SetText(t.label .. (ParentOf(n) and (" in " .. ParentOf(n).name) or " on the screen"))
-  y = 40
+  insp.qCenter:SetEnabled(not n.fill)
+  y = 78
   local i = 1
   local function Row(label, kind, refresh, commit, click, live)
     local r = UseRow(i, label, kind)
@@ -337,23 +467,29 @@ function RefreshInspector(what)
     i = i + 1
     return r
   end
-  local rn = Row("Name", "text", nil, function(text) ChangeField(n, "name", text) end)
-  rn.tip = "Also the variable name in the exported code."
-  rn.refresh = function() rn.field:Set(n.name) end
-  rn.refresh()
-  if not IsSimple() then
-    local r = Row("Global name", "text", nil, function(text) Edit("global", function() n.global = text ~= "" and text or nil end) end)
-    r.tip = "A name the whole game can see (_G). Leave it empty unless something needs it (Escape closing a window makes one for you)."
-    r.refresh = function() r.field:Set(n.global or "") end
-    r.refresh()
+  local open
+  y, open = Section(insp.hName, y)
+  if open then
+    local rn = Row("Name", "text", nil, function(text) ChangeField(n, "name", text) end)
+    rn.tip = "Also the variable name in the exported code."
+    rn.refresh = function() rn.field:Set(n.name) end
+    rn.refresh()
+    if not IsSimple() then
+      local r = Row("Global name", "text", nil, function(text) Edit("global", function() n.global = text ~= "" and text or nil end) end)
+      r.tip = "A name the whole game can see (_G). Leave it empty unless something needs it (Escape closing a window makes one for you)."
+      r.refresh = function() r.field:Set(n.global or "") end
+      r.refresh()
+    end
   end
   -- size and place
-  y = Place(insp.hPlace, y + 4, 20)
-  if n.fill then
+  y, open = Section(insp.hPlace, y + 4)
+  if not open then
+    -- (folded)
+  elseif n.fill then
     local rf = Row("Fills frame", "bool", nil, nil,
       function() Edit("fill", function() KeepSpot(n, function() n.fill = nil end) end) end)
     rf.tip = "Stretched over its frame. Click to give it its own size again."
-    rf.refresh = function() rf.toggle.text:SetText("|cff40ff40on|r (stretched)") end
+    rf.refresh = function() SetPill(rf, true, "on (stretched)") end
     rf.refresh()
     local r = Row("Gap at edges", "number", nil, function(text) ChangeField(n, "inset", tonumber(text) or 0) end)
     r.refresh = function() r.field:Set(n.inset or 0) end
@@ -366,18 +502,20 @@ function RefreshInspector(what)
     rt.refresh = function() rt.field:Set(n.insetTop or n.inset or 0) end
     rt.refresh()
   else
-    local rw = Row("Width", "number", nil, function(text) Edit("width", function() KeepSpot(n, function() n.w = math.max(1, Round(tonumber(text) or n.w)) end) end) end, nil, true)
-    rw.refresh = function() rw.field:Set(Round(n.w or 0)) end
-    rw.refresh()
-    local rh = Row("Height", "number", nil, function(text) Edit("height", function() KeepSpot(n, function() n.h = math.max(1, Round(tonumber(text) or n.h)) end) end) end, nil, true)
-    rh.refresh = function() rh.field:Set(Round(n.h or 0)) end
-    rh.refresh()
-    local rx = Row("Across (x)", "number", nil, function(text) ChangeField(n, "x", text) end, nil, true)
-    rx.refresh = function() rx.field:Set(Round(n.anchor.x or 0)) end
-    rx.refresh()
-    local ry = Row("Up (y)", "number", nil, function(text) ChangeField(n, "y", text) end, nil, true)
-    ry.refresh = function() ry.field:Set(Round(n.anchor.y or 0)) end
-    ry.refresh()
+    local rs = Row("Size", "pair", nil, function(text) Edit("width", function() KeepSpot(n, function() n.w = math.max(1, Round(tonumber(text) or n.w)) end) end) end, nil, true)
+    rs.commit2 = function(text) Edit("height", function() KeepSpot(n, function() n.h = math.max(1, Round(tonumber(text) or n.h)) end) end) end
+    rs.cap1:SetText("W")
+    rs.cap2:SetText("H")
+    rs.tip = "Width and height."
+    rs.refresh = function() rs.field:Set(Round(n.w or 0)); rs.field2:Set(Round(n.h or 0)) end
+    rs.refresh()
+    local rp = Row("Position", "pair", nil, function(text) ChangeField(n, "x", text) end, nil, true)
+    rp.commit2 = function(text) ChangeField(n, "y", text) end
+    rp.cap1:SetText("X")
+    rp.cap2:SetText("Y")
+    rp.tip = "How far from where it's anchored: across (x) and up (y)."
+    rp.refresh = function() rp.field:Set(Round(n.anchor.x or 0)); rp.field2:Set(Round(n.anchor.y or 0)) end
+    rp.refresh()
     -- anchor
     insp.gridPoint.title:SetText(IsSimple() and "Sticks to" or "Its point")
     insp.gridPoint:Set(n.anchor.point)
@@ -402,23 +540,25 @@ function RefreshInspector(what)
     r.refresh = function() r.choice:SetText(names[n.tab or 1] or ("Page " .. (n.tab or 1))) end
     r.refresh()
   end
-  if not n.fill then
+  if open and not n.fill then
     local fr = Row("Fill its frame", "bool", nil, nil, function()
       Edit("fill", function() n.fill = true end)
     end)
-    fr.refresh = function() fr.toggle.text:SetText("|cff808080off|r (click to stretch)") end
+    fr.refresh = function() SetPill(fr, false, "off (click to stretch)") end
     fr.refresh()
   end
   -- look
-  y = Place(insp.hLook, y + 4, 20)
-  i, y = TypeProps(n, i, y)
-  local hid = Row("Start hidden", "bool", nil, nil, function() Edit("hidden", function() n.hidden = not n.hidden or nil end) end)
-  hid.refresh = function() hid.toggle.text:SetText(n.hidden and "|cff40ff40on|r" or "|cff808080off|r") end
-  hid.refresh()
+  y, open = Section(insp.hLook, y + 4)
+  if open then
+    i, y = TypeProps(n, i, y)
+    local hid = Row("Start hidden", "bool", nil, nil, function() Edit("hidden", function() n.hidden = not n.hidden or nil end) end)
+    hid.refresh = function() SetPill(hid, n.hidden and true or false) end
+    hid.refresh()
+  end
   -- layer
   if not IsSimple() then
-    y = Place(insp.hLayer, y + 4, 20)
-    if not t.region then
+    y, open = Section(insp.hLayer, y + 4)
+    if open and not t.region then
       local rs = Row("Strata", "choice", nil, nil, function(owner)
         ChoiceMenu(owner, STRATA, n.strata, function(s) Edit("strata", function() n.strata = s end) end)
       end)
@@ -428,9 +568,11 @@ function RefreshInspector(what)
       rl.refresh = function() rl.field:Set(n.level or "") end
       rl.refresh()
     end
-    local ra = Row("See-through", "number", nil, function(text) ChangeField(n, "alpha", tonumber(text)) end)
-    ra.refresh = function() ra.field:Set(n.alpha or 1) end
-    ra.refresh()
+    if open then
+      local ra = Row("See-through", "number", nil, function(text) ChangeField(n, "alpha", tonumber(text)) end)
+      ra.refresh = function() ra.field:Set(n.alpha or 1) end
+      ra.refresh()
+    end
   end
   content:SetHeight(y + 10)
 end

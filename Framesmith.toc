@@ -33,6 +33,7 @@ UI\Canvas.lua
 UI\TestMode.lua
 UI\CleanView.lua
 UI\Toolbar.lua
+UI\History.lua
 UI\Palette.lua
 UI\Tree.lua
 UI\Inspector.lua

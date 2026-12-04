@@ -14,6 +14,12 @@ First version. I had an old UI designer from the beta and rebuilt it properly.
 - Logic window redone: Events / Actions / Branches with short names, each box a sentence plus the Lua it makes, Example, Tidy, right-click to add, and a line that says what isn't wired.
 - {value} and {elementName} in Set Text and Print, and Run Lua boxes see your elements by name.
 - Samples, including a showcase addon that uses every element, every logic box and some of its own Lua.
+- Logic can make whole addons now: game events, timers, variables, If Value Is, saved settings, Send Chat, game info in text, slash command words. Test mode runs all of it for real.
+- Logic window zooms, and Find searches the boxes and lists every connection.
+- The .toc editor has every field a .toc can have, updates as you type, and you can type the .toc by hand. Minimap button and addon compartment for your addon.
+- Toolbox (was Add): tiles with a small real one of each element, search, drag onto the screen.
+- File menu, a History box (undo / redo by name), and redesigned Elements and Properties panels.
+- Clickable rows in scroll lists. Long text on buttons ends in "..." instead of spilling out.
 - Export clean Lua, a whole starter addon, or a design string. Import any of them back.
 - A small Windows companion that writes the addon folder for you.
 - Classic and Modern looks, Simple and Advanced, a setup and a tour.
