@@ -40,8 +40,8 @@ SAMPLES = {
   { key = "showcase", label = "Showcase: every element and every box",
     about = "A whole sample addon: a tabbed window with every element type, and logic using every event, action and branch. /showcase toggles it in test mode and in the export.",
     make = function()
-      local w = Add("Window", nil, "showcase", nil, nil, 440, 330, { title = "Showcase" })
-      local t = Add("Tabs", w, "pages", 10, -28, 420, 292, { tabs = "Controls, Pictures, About" })
+      local w = Add("Window", nil, "showcase", nil, nil, 560, 400, { title = "Showcase" })
+      local t = Add("Tabs", w, "pages", 10, -28, 540, 362, { tabs = "Controls, Pictures, About, Extras" })
       t.fill, t.inset, t.insetTop = true, 10, 28
       -- page 1: controls
       local enable = OnTab(t, 1, "Checkbox", "enableBox", 16, -14, 26, 26, { text = "Enabled", checked = true })
@@ -69,6 +69,14 @@ SAMPLES = {
       local close = OnTab(t, 3, "Button", "closeBtn", 16, -110, 100, 24, { text = "Close", action = "none" })
       local sayHi = OnTab(t, 3, "Button", "sayHi", 124, -110, 110, 24, { text = "Say hi in /say", action = "none" })
       local clock = OnTab(t, 3, "Label", "clock", 16, -150, 370, 20, { text = "...", justifyH = "LEFT", font = "GameFontHighlightSmall", color = { 0.6, 0.8, 1, 1 } })
+      -- page 4: the extra controls (radio, color, notes, an item, a model, the paperdoll)
+      local size = OnTab(t, 4, "RadioGroup", "sizeChoice", 16, -14, 140, 64, { options = "Small, Medium, Large", selected = 2 })
+      local col = OnTab(t, 4, "ColorSwatch", "accent", 16, -92, 26, 26, { text = "Accent color", color = { 1, 0.5, 0, 1 } })
+      local notes = OnTab(t, 4, "TextArea", "notes", 16, -128, 200, 90, { text = "Notes are kept between sessions." })
+      OnTab(t, 4, "ItemSlot", "hearth", 16, -230, 37, 37, { item = 6948, count = true })
+      OnTab(t, 4, "Model", "me", 230, -14, 90, 140, { unit = "player" })
+      OnTab(t, 4, "PaperDoll", "gear", 330, -8, 190, 300, { slot = 26 })
+      local extrasText = OnTab(t, 4, "Label", "extrasText", 60, -240, 160, 30, { text = "", justifyH = "LEFT", font = "GameFontHighlightSmall" })
       t.props.page = 1
 
       -- logic: every event...
@@ -97,12 +105,24 @@ SAMPLES = {
       Chain(Box("every", { number = 1 }), Box("settext", { element = clock.id, text = "{time}  ·  {zone}  ·  {player.health} / {player.healthmax} health  ·  {gold} gold" }))
       -- variables: count the greetings, say something on the third
       local many = Box("ifvalue", { text = "{var.greets}", op = ">=", cmp = "3" })
-      Chain(Box("click", { element = greet.id }), Box("addvar", { key = "greets", number = 1 }), many)
+      Chain(Box("click", { element = greet.id }), Box("addvar", { key = "greets", number = 1 }), Box("getvalue", { key = "who", element = nameBox.id }), many)
+      LogicLink(many.id, "no", Box("print", { text = "(hello number {var.greets} from {var.who})" }).id)
       LogicLink(many.id, "yes", Box("print", { text = "That's {var.greets} hellos now." }).id)
       -- saved data: the level slider is remembered between sessions
       Chain(Box("changed", { element = level.id }), Box("save", { key = "level", text = "{value}" }))
       -- a list you can click: the picked row shows on the page
       Chain(Box("changed", { element = list.id }), Box("settext", { element = Named("iconText").id, text = "You picked {value}." }))
+      -- bags and the Auction House
+      local sortB = OnTab(t, 3, "Button", "sortBags", 242, -110, 110, 24, { text = "Sort my bags", action = "none" })
+      local junkB = OnTab(t, 3, "Button", "junkOut", 242, -78, 110, 24, { text = "Sell my junk", action = "none" })
+      Chain(Box("click", { element = junkB.id }), Box("moveitems", { op = "sell junk", text = "*" }))
+      Chain(Box("click", { element = sortB.id }), Box("bags", { op = "sort bags" }), Box("print", { text = "{bags.free} of {bags.slots} bag slots free, {money}." }))
+      Chain(Box("gameevent", { text = "AUCTION_HOUSE_SHOW" }), Box("ahsearch", { text = "Linen Cloth" }))
+      -- the extras: picks, a color and notes that are remembered
+      Chain(Box("changed", { element = size.id }), Box("settext", { element = extrasText.id, text = "Size: {value}" }))
+      Chain(Box("changed", { element = col.id }), Box("settext", { element = extrasText.id, text = "Color: {value}" }))
+      Chain(Box("changed", { element = notes.id }), Box("save", { key = "notes", text = "{value}" }))
+      Chain(Box("shown", { element = notes.id }), Box("restore", { key = "notes", element = notes.id }))
       -- chat: only when you click it
       Chain(Box("click", { element = sayHi.id }), Box("sendchat", { text = "Hi from {player.name}!", op = "SAY" }))
       Chain(Box("shown", { element = w.id }), Box("sound", { number = 856 }))
@@ -141,6 +161,82 @@ SAMPLES = {
         SetTocValue(project, "Compartment", true)
         SetTocValue(project, "IconTexture", "Interface\\Icons\\Spell_Arcane_Blink")
       end
+    end },
+  { key = "bank", label = "Bank helper",
+    about = "When the bank opens, cloth and herbs go into it on their own (you pick what in a text box, remembered); a button takes them back out.",
+    make = function()
+      local w = Add("Window", nil, "bankHelper", nil, nil, 300, 170, { title = "Bank Helper" })
+      Add("Label", w, "what", 20, -36, 260, 16, { text = "What goes to the bank (part of a name):", justifyH = "LEFT", font = "GameFontNormalSmall" })
+      local box = Add("EditBox", w, "filter", 26, -56, 248, 24, { text = "cloth" })
+      local auto = Add("Checkbox", w, "autoBank", 20, -86, 26, 26, { text = "Do it when the bank opens", checked = true })
+      local back = Add("Button", w, "takeBack", 20, -126, 124, 24, { text = "Take it back", action = "none" })
+      local now = Add("Button", w, "bankNow", 156, -126, 124, 24, { text = "Bank it now", action = "none" })
+      local yes = Box("ifchecked", { element = auto.id })
+      Chain(Box("gameevent", { text = "BANKFRAME_OPENED" }), yes)
+      LogicLink(yes.id, "yes", Chain(Box("moveitems", { op = "bags to bank", text = "{filter}" }), Box("print", { text = "Banked your {filter}." })).id)
+      Chain(Box("click", { element = now.id }), Box("moveitems", { op = "bags to bank", text = "{filter}" }))
+      Chain(Box("click", { element = back.id }), Box("moveitems", { op = "bank to bags", text = "{filter}" }))
+      Chain(Box("changed", { element = box.id }), Box("save", { key = "filter", text = "{value}" }))
+      Chain(Box("changed", { element = auto.id }), Box("save", { key = "auto", text = "{value}" }))
+      Chain(Box("load"), Box("restore", { key = "filter", element = box.id }), Box("restore", { key = "auto", element = auto.id }))
+      SetTocValue(project, "SavedVariables", "BankHelperDB")
+      SetTocValue(project, "Shown", true)
+    end },
+  { key = "junk", label = "Junk seller",
+    about = "Sells your gray items as soon as you open a vendor, and says how much gold you have after.",
+    make = function()
+      local w = Add("Window", nil, "junkWindow", nil, nil, 260, 110, { title = "Junk Seller" })
+      local on = Add("Checkbox", w, "sellJunk", 20, -40, 26, 26, { text = "Sell gray items at vendors", checked = true })
+      local yes = Box("ifchecked", { element = on.id })
+      Chain(Box("gameevent", { text = "MERCHANT_SHOW" }), yes)
+      LogicLink(yes.id, "yes", Chain(Box("moveitems", { op = "sell junk", text = "*" }), Box("wait", { number = 2 }), Box("print", { text = "Junk sold. You have {money}." })).id)
+      Chain(Box("changed", { element = on.id }), Box("save", { key = "on", text = "{value}" }))
+      Chain(Box("load"), Box("restore", { key = "on", element = on.id }))
+      SetTocValue(project, "SavedVariables", "JunkSellerDB")
+    end },
+  { key = "shopping", label = "AH shopping list",
+    about = "A list of things to buy: click one and it goes into the Auction House search box (press Search yourself).",
+    make = function()
+      local w = Add("Window", nil, "shopping", nil, nil, 240, 260, { title = "Shopping List" })
+      local list = Add("ScrollFrame", w, "items", 10, -28, 220, 190, { inner = 200 })
+      list.fill, list.inset, list.insetTop = true, 10, 28
+      for i, name in ipairs({ "Linen Cloth", "Wool Cloth", "Copper Ore", "Peacebloom", "Silverleaf", "Light Leather" }) do
+        Add("Label", list, "item" .. i, 6, -6 - (i - 1) * 22, 190, 20, { text = name, justifyH = "LEFT", font = "GameFontHighlight" })
+      end
+      Chain(Box("changed", { element = list.id }), Box("ahsearch", { text = "{value}" }), Box("print", { text = "Searching for {value}: press Search." }))
+      Chain(Box("gameevent", { text = "AUCTION_HOUSE_SHOW" }), Box("show", { element = w.id }))
+      Chain(Box("gameevent", { text = "AUCTION_HOUSE_CLOSED" }), Box("hide", { element = w.id }))
+    end },
+  { key = "combat", label = "Combat alert",
+    about = "A red banner when combat starts, gone when it ends, with a sound and a count of fights this session.",
+    make = function()
+      local f = Add("Frame", nil, "combatBanner", nil, nil, 240, 40, { backdrop = "flat", bg = { 0.5, 0, 0, 0.75 }, edge = { 1, 0.2, 0.2, 1 } })
+      local l = Add("Label", f, "combatText", 10, -10, 220, 20, { text = "IN COMBAT", font = "GameFontNormalLarge", color = { 1, 0.3, 0.3, 1 } })
+      Chain(Box("load"), Box("hide", { element = f.id }), Box("setvar", { key = "fights", text = "0" }))
+      Chain(Box("gameevent", { text = "PLAYER_REGEN_DISABLED" }), Box("addvar", { key = "fights", number = 1 }),
+        Box("settext", { element = l.id, text = "IN COMBAT (fight {var.fights})" }), Box("show", { element = f.id }), Box("sound", { number = 8959 }))
+      Chain(Box("gameevent", { text = "PLAYER_REGEN_ENABLED" }), Box("hide", { element = f.id }))
+      SetTocValue(project, "Shown", true)
+    end },
+  { key = "gold", label = "Gold tracker",
+    about = "Remembers your gold when you log in and shows how much you've made (or spent) since, kept up to date.",
+    make = function()
+      local f = Add("Frame", nil, "goldPanel", nil, nil, 220, 54, { backdrop = "tooltip", movable = true })
+      local now = Add("Label", f, "goldNow", 10, -8, 200, 18, { text = "...", justifyH = "LEFT", live = "Now: {money}" })
+      local start = Add("Label", f, "goldStart", 10, -28, 200, 18, { text = "...", justifyH = "LEFT", font = "GameFontHighlightSmall" })
+      Chain(Box("gameevent", { text = "PLAYER_LOGIN" }), Box("save", { key = "loginGold", text = "{gold}" }))
+      Chain(Box("every", { number = 5 }), Box("settext", { element = start.id, text = "At login: {saved.loginGold} gold" }))
+      SetTocValue(project, "SavedVariables", "GoldTrackerDB")
+      SetTocValue(project, "Shown", true)
+    end },
+  { key = "mail", label = "Mail notifier",
+    about = "Says when new mail arrives and how many letters wait when you open the mailbox.",
+    make = function()
+      local f = Add("Frame", nil, "mailPanel", nil, nil, 200, 32, { backdrop = "tooltip", movable = true })
+      Add("Label", f, "mailText", 10, -8, 180, 16, { text = "...", justifyH = "LEFT", live = "Mail: {mail.new} new" })
+      Chain(Box("gameevent", { text = "UPDATE_PENDING_MAIL" }), Box("print", { text = "You've got mail!" }), Box("sound", { number = 3338 }))
+      Chain(Box("gameevent", { text = "MAIL_SHOW" }), Box("print", { text = "{mail.count} letters in your inbox." }))
+      SetTocValue(project, "Shown", true)
     end },
   { key = "remember", label = "Remembers its settings",
     about = "Options that are still set next time you log in: Save Value when they change, Load Value when the addon loads (saved data from the .toc).",

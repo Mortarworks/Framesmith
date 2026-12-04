@@ -10,6 +10,24 @@ setfenv(1, ns.env)
 
 SHARE_PREFIX = "FSM1:"
 
+-- translations: { [locale] = { [prop] = text } }, strings only
+function CleanTranslations(t)
+  if type(t) ~= "table" then return nil end
+  local out
+  for loc, props in pairs(t) do
+    if type(loc) == "string" and loc:match("^%a%a%a%a$") and type(props) == "table" then
+      for k, v in pairs(props) do
+        if type(k) == "string" and type(v) == "string" then
+          out = out or {}
+          out[loc] = out[loc] or {}
+          out[loc][k] = v
+        end
+      end
+    end
+  end
+  return out
+end
+
 ---A one-line design string to share in chat or on a site.
 function ShareString(p)
   return SHARE_PREFIX .. Serialize(DesignTable(p or project))
@@ -74,6 +92,7 @@ local function CleanDesign(t)
         tab = type(n.tab) == "number" and n.tab or nil,
         w = math.max(1, Num(n.w, 100)), h = math.max(1, Num(n.h, 40)),
         fill = n.fill == true or nil, inset = Num(n.inset, nil), insetTop = Num(n.insetTop, nil),
+        fillX = n.fillX == true or nil, fillY = n.fillY == true or nil, tr = CleanTranslations(n.tr),
         anchor = { point = VALID_POINT[a.point] and a.point or "CENTER", relPoint = VALID_POINT[a.relPoint] and a.relPoint or nil,
           rel = type(a.rel) == "number" and a.rel or nil, x = Num(a.x, 0), y = Num(a.y, 0) },
         strata = type(n.strata) == "string" and n.strata or nil, level = Num(n.level, nil),

@@ -81,6 +81,13 @@ function Ctx:Points(node, v)
     end
     return
   end
+  if node.fillX or node.fillY then
+    -- stretched across / up and down its frame: two points
+    for _, sp in ipairs(StretchPoints(node)) do
+      self:Line(("%s:SetPoint(%s, %s, %s, %s, %s)"):format(v, Quote(sp[1]), parent, Quote(sp[2]), N(sp[3]), N(sp[4])))
+    end
+    return
+  end
   local a = node.anchor
   local rel = a.rel and Node(a.rel)
   local line = function()
@@ -98,7 +105,9 @@ function Ctx:Emit(node)
   if self.opts.comments ~= false then self:Comment(t.label .. ": " .. (node.name or "")) end
   t.emit(self, node, v, parent)
   self.made[node.id] = true
-  if not node.fill then self:Line(("%s:SetSize(%s, %s)"):format(v, N(node.w or 0), N(node.h or 0))) end
+  if node.fillX then self:Line(("%s:SetHeight(%s)"):format(v, N(node.h or 0)))
+  elseif node.fillY then self:Line(("%s:SetWidth(%s)"):format(v, N(node.w or 0)))
+  elseif not node.fill then self:Line(("%s:SetSize(%s, %s)"):format(v, N(node.w or 0), N(node.h or 0))) end
   self:Points(node, v)
   if not t.region then
     if node.strata or not node.parent then self:Line(v .. ":SetFrameStrata(" .. Quote(node.strata or "MEDIUM") .. ")") end
@@ -188,7 +197,15 @@ function ExportLua(p, opts)
       for _, n in ipairs(roots) do body:Line(body:VarOf(n) .. ":Hide() -- shown by the slash command") end
     end
     -- the logic window's boxes and cables, as hooks on the elements
+    if TranslationLines then
+      local tr = TranslationLines(body, p)
+      if #tr > 0 then body:Blank(); for _, l in ipairs(tr) do body:Line(l) end end
+    end
+    local live = LiveLines(body, p) -- (first: it may use variables / saved data the logic sets up)
     local logic, slashes = LogicLines(body, p)
+    if #live > 0 then
+      for _, l in ipairs(live) do logic[#logic + 1] = l end
+    end
     if #logic > 0 or #slashes > 0 then body:Blank() end
     for _, l in ipairs(logic) do body:Line(l) end
     for i, sc in ipairs(slashes) do
@@ -212,7 +229,7 @@ function ExportLua(p, opts)
     end
     ctx:Blank()
   end
-  for _, key in ipairs({ "Dropdown", "Tabs", "ListPick", "Compare" }) do
+  for _, key in ipairs({ "Dropdown", "Tabs", "ListPick", "Compare", "MoveItems" }) do
     if body.helpers[key] then
       for line in EXPORT_HELPERS[key]:gmatch("([^\n]*)\n") do ctx.lines[#ctx.lines + 1] = line end
       ctx:Blank()
@@ -368,7 +385,11 @@ function ExportAddon(p, opts)
   if mini and mini ~= "" then out[#out + 1] = "  MakeMinimapButton()" end
   Add({ "end)", "" })
   local lua = table.concat(out, "\n")
-  return { folder = name, files = { [name .. ".toc"] = toc, [name .. ".lua"] = lua, ["Design.lua"] = DesignFile(p) }, slash = "/" .. slash }
+  local files = { [name .. ".toc"] = toc, [name .. ".lua"] = lua, ["Design.lua"] = DesignFile(p) }
+  if TocValue(p, "Publish") and PublishFiles then
+    for path, text in pairs(PublishFiles(p)) do files[path] = text end
+  end
+  return { folder = name, files = files, slash = "/" .. slash }
 end
 
 ---Keep an export in saved data for the Windows companion (it writes the files after you log out
@@ -385,6 +406,7 @@ function SaveForCompanion(p, what)
     entry = { kind = "lua", folder = name, files = { [name .. ".lua"] = ExportLua(p) } }
   end
   entry.project, entry.at, entry.version = p.name, time(), VERSION
+  if MarkExported then MarkExported(p) end
   db.exports[entry.folder] = entry
   return entry.folder
 end

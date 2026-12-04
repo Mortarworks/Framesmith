@@ -24,7 +24,7 @@ local SECTIONS = {
   { "Loading", { "Dependencies", "OptionalDeps", "LoadOnDemand", "LoadWith", "LoadManagers", "LoadFirst", "AllowLoad", "AllowLoadGameType", "OnlyBetaAndPTR" }, true },
   { "Translations", { "TitleLocales", "NotesLocales", "X-Localizations" }, true },
   { "Sites and credits", { "X-Website", "X-Curse-Project-ID", "X-Wago-ID", "X-WoWI-ID", "X-Email", "X-Credits", "X-Date" }, true },
-  { "Anything else", { "Files", "Extra" }, true },
+  { "Anything else", { "Files", "Extra", "Publish" }, true },
 }
 
 local function Row(parent)

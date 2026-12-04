@@ -8,6 +8,10 @@ local HELP = {
   "/fsm  design (start or stop)",
   "/fsm test  test mode: your design works for real (Escape comes back)",
   "/fsm hide  hide the game's UI, only your design stays (Escape brings it back)",
+  "/fsm live [stop]  run your addon for real right now, no /reload (stop takes it away)",
+  "/fsm changes  what changed since the last export",
+  "/fsm translate  the design's texts in other languages",
+  "/fsm events  watch the game's events live (click one: a box for it)",
   "/fsm sample [name]  open a sample project (showcase, slider, greeter, panel, settings, wait)",
   "/fsm projects  your designs: open, new, copy, rename, delete",
   "/fsm new <name>  a new blank project",
@@ -64,6 +68,16 @@ function RunCommand(msg)
   if cmd == "" or cmd == "design" then OpenFramesmith()
   elseif cmd == "test" then ToggleTestMode()
   elseif cmd == "hide" or cmd == "clean" then ToggleCleanView()
+  elseif cmd == "events" then ToggleEventWatch()
+  elseif cmd == "live" then
+    if (rest or ""):lower() == "stop" then StopLive()
+    else
+      local ok, err = RunLive()
+      if ok then Print("Running " .. project.name .. " live. /fsm live stop (or Stop on the bar) takes it away.")
+      else Print("|cffff5555Didn't run:|r " .. tostring(err)) end
+    end
+  elseif cmd == "changes" then ShowChanges()
+  elseif cmd == "translate" or cmd == "translations" then ShowTranslate()
   elseif cmd == "sample" or cmd == "samples" then
     local q = (rest or ""):lower()
     if q == "" then

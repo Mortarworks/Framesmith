@@ -97,6 +97,53 @@ function FlatButton(parent, text, width, color, onClick, tipTitle, tipText, heig
   return b
 end
 
+-- A small box asking for a name (save a style, a piece): AskText(title, text, default, onOk)
+local askBox
+function AskText(title, text, default, onOk)
+  if not askBox then
+    local f = CreateFrame("Frame", "FramesmithAsk", UIParent, BD)
+    f:SetSize(320, 118)
+    f:SetPoint("CENTER", 0, 120)
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    f:SetToplevel(true)
+    f:EnableMouse(true)
+    f.solid = true
+    themed.panels[f] = true
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title:SetPoint("TOPLEFT", 14, -12)
+    f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.text:SetPoint("TOPLEFT", 14, -32)
+    f.text:SetPoint("RIGHT", -14, 0)
+    f.text:SetJustifyH("LEFT")
+    f.field = TextField(f, 290, nil)
+    f.field:SetPoint("TOPLEFT", 18, -52)
+    f.field:SetPoint("RIGHT", -14, 0)
+    local function Ok()
+      local v = f.field:GetText() or ""
+      f:Hide()
+      if f.onOk and v:gsub("%s", "") ~= "" then Safely("ask", f.onOk, v) end
+    end
+    f.field:HookScript("OnEnterPressed", Ok)
+    f.field:HookScript("OnEscapePressed", function() f:Hide() end)
+    f.ok = FlatButton(f, "Save", 70, { 0.3, 0.9, 0.4 }, Ok, nil, nil, 22)
+    f.ok:SetPoint("BOTTOMRIGHT", -12, 10)
+    f.cancel = FlatButton(f, CANCEL or "Cancel", 70, nil, function() f:Hide() end, nil, nil, 22)
+    f.cancel:SetPoint("RIGHT", f.ok, "LEFT", -4, 0)
+    askBox = f
+  end
+  local f = askBox
+  f.title:SetText(title or "")
+  f.text:SetText(text or "")
+  f.onOk = onOk
+  f.field:SetText(default or "")
+  if SkinPanel then SkinPanel(f) end
+  f:Show()
+  f:Raise()
+  f.field:SetFocus()
+  f.field:HighlightText()
+  return f
+end
+
 function IconButton(parent, size, texture, onClick, tipTitle, tipText)
   local b = CreateFrame("Button", nil, parent, BD)
   b:SetSize(size, size)

@@ -377,6 +377,23 @@ function ScreenSize()
   return w, h
 end
 
+---Stretch across (fillX) or up and down (fillY): the two points it's pinned by, each
+---{ point, relPoint, x, y } (to its frame; the gap is node.inset)
+function StretchPoints(node)
+  local a = node.anchor or {}
+  local i = node.inset or 0
+  local pt, rp = a.point or "CENTER", a.relPoint or a.point or "CENTER"
+  if node.fillX then
+    local v = pt:match("^TOP") or pt:match("^BOTTOM") or ""
+    local rv = rp:match("^TOP") or rp:match("^BOTTOM") or ""
+    return { { v .. "LEFT", rv .. "LEFT", i, a.y or 0 }, { v .. "RIGHT", rv .. "RIGHT", -i, a.y or 0 } }
+  elseif node.fillY then
+    local hz = pt:match("LEFT$") or pt:match("RIGHT$") or ""
+    local rhz = rp:match("LEFT$") or rp:match("RIGHT$") or ""
+    return { { "TOP" .. hz, "TOP" .. rhz, a.x or 0, -i }, { "BOTTOM" .. hz, "BOTTOM" .. rhz, a.x or 0, i } }
+  end
+end
+
 function PointParts(p)
   p = p or "CENTER"
   return (p:find("LEFT") and 0 or p:find("RIGHT") and 1 or 0.5), (p:find("TOP") and 1 or p:find("BOTTOM") and 0 or 0.5)
@@ -406,6 +423,23 @@ function RectOf(node)
     if node.fill then
       local i = node.inset or 0
       l, r, t, b = pl + i, pr - i, pt - (node.insetTop or i), pb + i
+    elseif node.fillX or node.fillY then
+      -- stretched one way, placed the other way by its anchor (to its frame)
+      local i = node.inset or 0
+      local a = node.anchor
+      local rh, rv = PointParts(a.relPoint or a.point)
+      local h, v = PointParts(a.point)
+      if node.fillX then
+        l, r = pl + i, pr - i
+        local py = pb + (pt - pb) * rv + (a.y or 0)
+        b = py - (node.h or 0) * v
+        t = b + (node.h or 0)
+      else
+        b, t = pb + i, pt - i
+        local px = pl + (pr - pl) * rh + (a.x or 0)
+        l = px - (node.w or 0) * h
+        r = l + (node.w or 0)
+      end
     else
       local a = node.anchor
       local rl, rr, rt, rb = pl, pr, pt, pb
@@ -595,7 +629,7 @@ end
 ------------------------------------------------------------------------
 -- Copy / paste: a copy of the elements (with what's inside them)
 ------------------------------------------------------------------------
-local function CopyTree(node)
+function CopyTree(node)
   local c = CopyDeep(node)
   c.children = {}
   for _, cid in ipairs(node.children) do c.children[#c.children + 1] = CopyTree(Node(cid)) end

@@ -96,6 +96,8 @@ TOC_FIELDS = {
     tip = "The languages it's translated into, comma separated (enUS, deDE...)." },
   { key = "X-Date", label = "Date", kind = "text", default = function() return "" end, advanced = true,
     tip = "Packagers can put @project-date-iso@ here." },
+  { key = "Publish", label = "Publishing files", kind = "bool", ours = true, default = function() return false end, advanced = true,
+    tip = "The exported addon also gets .pkgmeta, a GitHub release workflow (uploads to CurseForge on a v* tag), a README and a CHANGELOG." },
   { key = "Files", label = "More files", kind = "text", ours = true, default = function() return "" end, advanced = true,
     tip = "Other files the .toc loads before the main .lua, comma separated (Locales\\enUS.lua, Libs\\MyLib.xml)." },
   { key = "Extra", label = "More lines", kind = "text", ours = true, default = function() return "" end, advanced = true,

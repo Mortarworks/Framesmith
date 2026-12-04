@@ -18,10 +18,10 @@ LOGIC_KINDS = {}
 LOGIC_ORDER = {}
 local function K(t) LOGIC_KINDS[t.key] = t; LOGIC_ORDER[#LOGIC_ORDER + 1] = t.key end
 
-local CLICKABLE = { Button = true, Checkbox = true, ScrollFrame = true }
-local CHANGES = { Checkbox = true, Slider = true, EditBox = true, Dropdown = true, ScrollFrame = true }
+local CLICKABLE = { Button = true, Checkbox = true, ScrollFrame = true, ItemSlot = true, ColorSwatch = true }
+local CHANGES = { Checkbox = true, Slider = true, EditBox = true, Dropdown = true, ScrollFrame = true, ColorSwatch = true, RadioGroup = true, TextArea = true }
 local ANY = nil
-local TEXTY = { Label = true, Button = true, EditBox = true, Checkbox = true, Window = true }
+local TEXTY = { Label = true, Button = true, EditBox = true, Checkbox = true, Window = true, TextArea = true }
 local VALUED = { StatusBar = true, Slider = true }
 
 -- events (only an out). say = how the box reads: {el} = its element, {text}, {number}, {bool}, {code}
@@ -70,19 +70,91 @@ K({ key = "every", group = "When", label = "Every N Seconds", lua = "C_Timer.New
 local VARS = { 0.85, 0.7, 0.25 }
 K({ key = "setvar", group = "Do", label = "Set Variable", lua = "vars.{key} = {text}", key0 = "count", text = "0", color = VARS,
   say = "Set {key} to {text}", tip = "A value the other boxes can use as {var.name}. Text can use {value}, {var.x}, {player.level}..." })
+K({ key = "getvalue", group = "Do", label = "Get Value", lua = "vars.{key} = {el}'s value", key0 = "value", element = { Slider = true, Checkbox = true, EditBox = true, Label = true, StatusBar = true, Dropdown = true, Button = true, ScrollFrame = true, ColorSwatch = true, RadioGroup = true, TextArea = true, ItemSlot = true }, color = VARS,
+  say = "Get {el}'s value into {key}", tip = "Reads an element's value into a variable: a slider's number, on / off, typed text, the pick, a list's picked row, a label's text. Use it later as {var.name}." })
 K({ key = "addvar", group = "Do", label = "Add to Variable", lua = "vars.{key} = vars.{key} + {number}", key0 = "count", number = 1, color = VARS,
   say = "Add {number} to {key}", tip = "Counts up (or down with a minus number). Starts from 0." })
 K({ key = "save", group = "Do", label = "Save Value", lua = "{saved}.{key} = {text}", key0 = "setting", text = "{value}", color = VARS,
   say = "Save {text} as {key}", tip = "Kept between sessions (the addon's saved data from the .toc). Read it back with Load Value or {saved.name}." })
-K({ key = "restore", group = "Do", label = "Load Value", lua = "{el}: set from {saved}.{key}", key0 = "setting", element = { Slider = true, Checkbox = true, EditBox = true, Label = true, StatusBar = true, Dropdown = true, Button = true }, color = VARS,
+K({ key = "restore", group = "Do", label = "Load Value", lua = "{el}: set from {saved}.{key}", key0 = "setting", element = { Slider = true, Checkbox = true, EditBox = true, Label = true, StatusBar = true, Dropdown = true, Button = true, TextArea = true }, color = VARS,
   say = "Load {key} into {el}", tip = "Puts a saved value back: a slider's number, a checkbox's tick, a text box's text..." })
 K({ key = "sendchat", group = "Do", label = "Send Chat", lua = "SendChatMessage({text}, \"{op}\")", text = "Hello!", op0 = "SAY", color = DO,
   say = "Send {text} to {op}", tip = "Says it in a chat channel (say, party, guild...). Test mode only shows what it would send." })
+BAG_ACTIONS = { "open all bags", "close all bags", "toggle bags", "sort bags", "sort bank" }
+K({ key = "bags", group = "Do", label = "Bags & Bank", lua = "OpenAllBags() / C_Container.SortBags()...", op0 = "open all bags", color = DO,
+  say = "{op}", tip = "Opens, closes or toggles your bags, or sorts the bags or the (open) bank." })
+K({ key = "ahsearch", group = "Do", label = "AH Search Text", lua = "AuctionHouseFrame.SearchBar.SearchBox:SetText(...)", text = "Linen Cloth", color = DO,
+  say = "Put {text} in the AH search", tip = "Fills in the Auction House search box (when the AH is open). Pressing Search is up to the player: the game only lets a click do that." })
+MOVE_HOWS = { "bags to bank", "bank to bags", "sell junk" }
+K({ key = "moveitems", group = "Do", label = "Move Items", lua = "MoveItems(\"{op}\", {text})", op0 = "bags to bank", text = "cloth", color = DO,
+  say = "Move {text} {op}", tip = "Moves items one at a time: bags to bank or bank to bags while the bank is open, or sells your gray items while a vendor is open. Which ones: part of a name (cloth), an item ID, or * for everything (sell junk ignores it)." })
+EXPORT_HELPERS = EXPORT_HELPERS or {}
+EXPORT_HELPERS.MoveItems = table.concat({
+  "-- Move Items: bags <-> bank (bank open) or gray items to a vendor (vendor open), one every 0.1 s",
+  "local function BankBags()",
+  "  local list = {}",
+  "  if Enum and Enum.BagIndex and Enum.BagIndex.CharacterBankTab_1 then",
+  "    for i = 1, 9 do local b = Enum.BagIndex[\"CharacterBankTab_\" .. i] if b then list[#list + 1] = b end end",
+  "  else",
+  "    list = { -1, 5, 6, 7, 8, 9, 10, 11 } -- the older bank: main bank and its bags",
+  "  end",
+  "  return list",
+  "end",
+  "local function MoveItems(how, filter)",
+  "  filter = strtrim(tostring(filter or \"\")):lower()",
+  "  local from = {}",
+  "  if how == \"bank to bags\" then from = BankBags() else for b = 0, 4 do from[#from + 1] = b end end",
+  "  local todo = {}",
+  "  for _, bag in ipairs(from) do",
+  "    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do",
+  "      local info = C_Container.GetContainerItemInfo(bag, slot)",
+  "      if info then",
+  "        local name = (info.hyperlink and info.hyperlink:match(\"%[(.-)%]\") or \"\"):lower()",
+  "        local ok",
+  "        if how == \"sell junk\" then ok = info.quality == 0 and not info.hasNoValue",
+  "        else ok = filter == \"\" or filter == \"*\" or tostring(info.itemID) == filter or name:find(filter, 1, true) ~= nil end",
+  "        if ok then todo[#todo + 1] = { bag, slot } end",
+  "      end",
+  "    end",
+  "  end",
+  "  local i = 0",
+  "  if #todo > 0 then",
+  "    C_Timer.NewTicker(0.1, function(t)",
+  "      i = i + 1",
+  "      local s = todo[i]",
+  "      if not s then t:Cancel() return end",
+  "      C_Container.UseContainerItem(s[1], s[2])",
+  "    end, #todo + 1)",
+  "  end",
+  "  return #todo",
+  "end",
+  "",
+}, "\n")
+-- the same code runs in test mode
+local moveFn
+function LogicMoveItems(how, filter)
+  if not moveFn then
+    local chunk = (loadstring or load)(EXPORT_HELPERS.MoveItems .. "\nreturn MoveItems")
+    moveFn = chunk and chunk()
+  end
+  if not moveFn then return 0 end
+  local ok, n = pcall(moveFn, how, filter)
+  return ok and n or 0
+end
+AH_SEARCH_LUA = "if AuctionHouseFrame and AuctionHouseFrame.SearchBar and AuctionHouseFrame.SearchBar.SearchBox then AuctionHouseFrame.SearchBar.SearchBox:SetText(%s) end"
+local BAG_LUA = { ["open all bags"] = "OpenAllBags()", ["close all bags"] = "CloseAllBags()", ["toggle bags"] = "ToggleAllBags()",
+  ["sort bags"] = "C_Container.SortBags()", ["sort bank"] = "C_Container.SortBankBags()" }
+function BagActionLua(op) return BAG_LUA[op] or BAG_LUA["open all bags"] end
+
 -- a general check
 K({ key = "ifvalue", group = "If", label = "If Value Is", lua = "if {text} {op} {cmp} then", text = "{value}", op0 = "is", cmp0 = "", branch = true, color = IF,
   say = "If {text} {op} {cmp}", tip = "Compares two values (numbers as numbers): is, is not, contains, more / less than, is empty. Slash command words, slider numbers, variables..." })
 
-LOGIC_OPS = { "is", "is not", "contains", ">", "<", ">=", "<=", "is empty" }
+LOGIC_OPS = { "is", "is not", ">", "<", ">=", "<=", "contains", "starts with", "is empty", "is not empty" }
+-- how each reads (menus and the box's sentence)
+LOGIC_OP_WORDS = { ["is"] = "is (equal to)", ["is not"] = "is not", [">"] = "is more than (>)", ["<"] = "is less than (<)",
+  [">="] = "is at least (>=)", ["<="] = "is at most (<=)", ["contains"] = "contains", ["starts with"] = "starts with",
+  ["is empty"] = "is empty", ["is not empty"] = "is not empty" }
 CHAT_CHANNELS = { "SAY", "YELL", "PARTY", "RAID", "GUILD", "OFFICER", "EMOTE", "INSTANCE_CHAT" }
 -- game events to pick from (any other can be typed)
 GAME_EVENTS = {
@@ -96,6 +168,13 @@ GAME_EVENTS = {
   { "CHAT_MSG_WHISPER", "a whisper ({value} = text)" }, { "MAIL_SHOW", "the mailbox opens" }, { "MERCHANT_SHOW", "a vendor opens" },
   { "BANKFRAME_OPENED", "the bank opens" }, { "LOOT_OPENED", "the loot window opens" }, { "QUEST_ACCEPTED", "you take a quest" },
   { "QUEST_TURNED_IN", "you hand in a quest" }, { "ACHIEVEMENT_EARNED", "an achievement" }, { "UPDATE_INSTANCE_INFO", "instance info updates" },
+  { "BANKFRAME_CLOSED", "the bank closes" }, { "PLAYERBANKSLOTS_CHANGED", "something moved in the bank" },
+  { "GUILDBANKFRAME_OPENED", "the guild bank opens" }, { "GUILDBANKFRAME_CLOSED", "the guild bank closes" },
+  { "GUILDBANKBAGSLOTS_CHANGED", "something moved in the guild bank" }, { "GUILDBANK_UPDATE_MONEY", "guild bank gold changes" },
+  { "AUCTION_HOUSE_SHOW", "the Auction House opens" }, { "AUCTION_HOUSE_CLOSED", "the Auction House closes" },
+  { "MERCHANT_CLOSED", "the vendor closes" }, { "MAIL_CLOSED", "the mailbox closes" }, { "MAIL_INBOX_UPDATE", "the inbox changes" },
+  { "UPDATE_PENDING_MAIL", "new mail arrives" }, { "CHAT_MSG_LOOT", "you loot something ({value} = the loot line)" },
+  { "TRADE_SHOW", "a trade window opens" }, { "TRADE_CLOSED", "the trade window closes" },
 }
 
 -- game info for text: {player.name}, {zone}... (what it is in test mode, and the Lua in the export)
@@ -117,13 +196,30 @@ GAME_TOKENS = {
   ["time"] = { function() return date("%H:%M") end, "date(\"%H:%M\")" },
   ["date"] = { function() return date("%Y-%m-%d") end, "date(\"%Y-%m-%d\")" },
   ["fps"] = { function() return math.floor(GetFramerate and GetFramerate() or 0) end, "math.floor(GetFramerate())" },
+  -- bags, money, mail
+  ["bags.free"] = { function() local n = 0 for b = 0, 4 do n = n + ((C_Container and C_Container.GetContainerNumFreeSlots and C_Container.GetContainerNumFreeSlots(b)) or 0) end return n end,
+    "(function() local n = 0 for b = 0, 4 do n = n + (C_Container.GetContainerNumFreeSlots(b) or 0) end return n end)()" },
+  ["bags.slots"] = { function() local n = 0 for b = 0, 4 do n = n + ((C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerNumSlots(b)) or 0) end return n end,
+    "(function() local n = 0 for b = 0, 4 do n = n + (C_Container.GetContainerNumSlots(b) or 0) end return n end)()" },
+  ["money"] = { function() return GetCoinText and GetCoinText(GetMoney and GetMoney() or 0, " ") or "" end, "GetCoinText(GetMoney(), \" \")" },
+  ["mail.count"] = { function() return GetInboxNumItems and (GetInboxNumItems()) or 0 end, "(GetInboxNumItems())" },
+  ["mail.new"] = { function() return (HasNewMail and HasNewMail()) and "yes" or "no" end, "(HasNewMail() and \"yes\" or \"no\")" },
 }
+-- {count.ITEMID}: how many you carry; {total.ITEMID}: with the bank
+local function ItemToken(key)
+  local kind, id = key:match("^(%a+)%.(%d+)$")
+  if kind == "count" then return function() return GetItemCount and GetItemCount(tonumber(id)) or 0 end, "GetItemCount(" .. id .. ")" end
+  if kind == "total" then return function() return GetItemCount and GetItemCount(tonumber(id), true) or 0 end, "GetItemCount(" .. id .. ", true)" end
+end
+LogicItemToken = ItemToken
 GAME_TOKEN_ORDER = { "player.name", "player.level", "player.health", "player.healthmax", "player.power", "player.class",
-  "player.race", "target.name", "target.level", "target.health", "zone", "subzone", "realm", "gold", "time", "date", "fps" }
+  "player.race", "target.name", "target.level", "target.health", "zone", "subzone", "realm", "gold", "money", "bags.free",
+  "bags.slots", "mail.count", "mail.new", "time", "date", "fps" }
 
 ---Compare two values the way If Value Is does (numbers as numbers, text without case)
 function LogicCompare(a, op, b)
   if op == "is empty" then return a == nil or tostring(a):gsub("%s", "") == "" end
+  if op == "is not empty" then return a ~= nil and tostring(a):gsub("%s", "") ~= "" end
   local x, y = tonumber(a), tonumber(b)
   if op == ">" or op == "<" or op == ">=" or op == "<=" then
     if not (x and y) then return false end
@@ -133,6 +229,7 @@ function LogicCompare(a, op, b)
   local sa, sb = tostring(a or ""):lower():gsub("^%s+", ""):gsub("%s+$", ""), tostring(b or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   if x and y then sa, sb = tostring(x), tostring(y) end
   if op == "contains" then return sa:find(sb, 1, true) ~= nil end
+  if op == "starts with" then return sa:sub(1, #sb) == sb end
   if op == "is not" then return sa ~= sb end
   return sa == sb
 end
@@ -143,6 +240,7 @@ EXPORT_HELPERS.Compare = table.concat({
   "-- If Value Is: numbers as numbers, text without case",
   "local function Compare(a, op, b)",
   "  if op == \"is empty\" then return a == nil or tostring(a):gsub(\"%s\", \"\") == \"\" end",
+  "  if op == \"is not empty\" then return a ~= nil and tostring(a):gsub(\"%s\", \"\") ~= \"\" end",
   "  local x, y = tonumber(a), tonumber(b)",
   "  if op == \">\" or op == \"<\" or op == \">=\" or op == \"<=\" then",
   "    if not (x and y) then return false end",
@@ -152,6 +250,7 @@ EXPORT_HELPERS.Compare = table.concat({
   "  local sa, sb = strtrim(tostring(a or \"\")):lower(), strtrim(tostring(b or \"\")):lower()",
   "  if x and y then sa, sb = tostring(x), tostring(y) end",
   "  if op == \"contains\" then return sa:find(sb, 1, true) ~= nil end",
+  "  if op == \"starts with\" then return sa:sub(1, #sb) == sb end",
   "  if op == \"is not\" then return sa ~= sb end",
   "  return sa == sb",
   "end",
@@ -173,10 +272,10 @@ function LogicSentence(box, plain)
     bool = v.bool == false and "Uncheck" or "Check",
     code = C("ffffff", ((v.code or ""):gsub("\n", " "):sub(1, 36))),
     key = C("ffd860", tostring(v.key or "?")),
-    op = C("80c0ff", tostring(v.op or "is")),
+    op = C("80c0ff", box.kind == "ifvalue" and (LOGIC_OP_WORDS[v.op or "is"] or tostring(v.op)):gsub(" %(.-%)$", "") or tostring(v.op or "is")),
     cmp = C("ffffff", "\"" .. (tostring(v.cmp or ""):gsub("|", "||")) .. "\""),
   }
-  if box.kind == "ifvalue" and v.op == "is empty" then fill.cmp = "" end
+  if box.kind == "ifvalue" and (v.op == "is empty" or v.op == "is not empty") then fill.cmp = "" end
   return ((k.say or k.label):gsub("{(%w+)}", function(key) return fill[key] end))
 end
 
@@ -186,9 +285,11 @@ function LogicLuaHint(box)
   if not (k and k.lua) then return "" end
   local v = box.v or {}
   local el = v.element and Node(v.element)
+  if box.kind == "bags" then return BagActionLua(v.op) end
+  if box.kind == "moveitems" then return "MoveItems(\"" .. tostring(v.op or "bags to bank") .. "\", \"" .. tostring(v.text or "") .. "\")" end
   if box.kind == "changed" and el then
     local script = (el.type == "Slider" and "OnValueChanged") or (el.type == "EditBox" and "OnEnterPressed")
-      or ((el.type == "Dropdown" or el.type == "ScrollFrame") and "OnPick") or "OnClick"
+      or ((el.type == "Dropdown" or el.type == "ScrollFrame" or el.type == "ColorSwatch" or el.type == "RadioGroup") and "OnPick") or (el.type == "TextArea" and "OnEditFocusLost") or "OnClick"
     return script == "OnPick" and (el.name .. ".OnPick = function(choice) ...") or (el.name .. ":HookScript(\"" .. script .. "\", ...)")
   end
   return (k.lua:gsub("{(%w+)}", function(key)
@@ -352,7 +453,12 @@ function LogicValueOf(node)
   elseif t == "Checkbox" then return f:GetChecked() and "on" or "off"
   elseif t == "EditBox" then return f:GetText() or ""
   elseif t == "Dropdown" then local v = rawget(f, "value") return v and v:GetText() or ""
-  elseif t == "ScrollFrame" then return tostring(rawget(f, "picked") or "")
+  elseif t == "ScrollFrame" or t == "RadioGroup" then return tostring(rawget(f, "picked") or "")
+  elseif t == "ColorSwatch" then return tostring(rawget(f, "hex") or "")
+  elseif t == "TextArea" then local e = rawget(f, "edit") return e and e:GetText() or ""
+  elseif t == "ItemSlot" then
+    local id = rawget(f, "itemID")
+    return id and ((C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)) or tostring(id)) or ""
   else
     local fs = rawget(f, "fs") or rawget(f, "label") or rawget(f, "titleText")
     if fs and fs.GetText then return fs:GetText() or "" end
@@ -392,6 +498,8 @@ function LogicFill(text, src)
     local sv = key:match("^saved%.(.+)$")
     if sv then local v = LogicTestSaved()[sv] return v ~= nil and tostring(v) or "" end
     if GAME_TOKENS[key] then local ok, v = pcall(GAME_TOKENS[key][1]) return ok and tostring(v) or "" end
+    local itemFn = ItemToken(key)
+    if itemFn then local ok, v = pcall(itemFn) return ok and tostring(v) or "0" end
     local n = NodeByName(key)
     if n then return LogicValueOf(n) end
   end))
@@ -404,6 +512,7 @@ local function PutValue(node, f, value)
   if (t == "Slider" or t == "StatusBar") and f.SetValue then f:SetValue(tonumber(value) or 0)
   elseif t == "Checkbox" and f.SetChecked then f:SetChecked(value == true or value == "on" or value == "true" or value == 1)
   elseif t == "Dropdown" then local fs = rawget(f, "value") if fs then fs:SetText(tostring(value)) end
+  elseif t == "TextArea" then local e = rawget(f, "edit") if e then e:SetText(tostring(value)) end
   else
     local target = rawget(f, "fs") or rawget(f, "label") or rawget(f, "titleText") or f
     if target.SetText then target:SetText(tostring(value)) end
@@ -425,7 +534,7 @@ function LogicRunFrom(g, box, depth, src)
     f:SetShown(not f:IsShown())
     LogicFire(f:IsShown() and "shown" or "hidden", el.id)
   elseif k == "settext" and f then
-    local target = rawget(f, "fs") or rawget(f, "label") or rawget(f, "titleText") or f
+    local target = rawget(f, "fs") or rawget(f, "edit") or rawget(f, "label") or rawget(f, "titleText") or f
     if target.SetText then target:SetText(LogicFill(v.text, src)) end
   elseif k == "print" then Print("|cff40ff40[Test]|r " .. LogicFill(v.text, src))
   elseif k == "setvar" and v.key then
@@ -433,10 +542,22 @@ function LogicRunFrom(g, box, depth, src)
     LOGIC_VARS[v.key] = tonumber(val) or val
   elseif k == "addvar" and v.key then
     LOGIC_VARS[v.key] = (tonumber(LOGIC_VARS[v.key]) or 0) + (tonumber(v.number) or 0)
+  elseif k == "getvalue" and el and v.key then
+    local val = LogicValueOf(el)
+    LOGIC_VARS[v.key] = tonumber(val) or val
   elseif k == "save" and v.key then
     local val = LogicFill(v.text, src)
     LogicTestSaved()[v.key] = tonumber(val) or val
   elseif k == "restore" and f and v.key then PutValue(el, f, LogicTestSaved()[v.key])
+  elseif k == "bags" then
+    local ok, fn = pcall(loadstring or load, BagActionLua(v.op))
+    if ok and fn then pcall(fn) end
+  elseif k == "moveitems" then
+    local n = LogicMoveItems(v.op or "bags to bank", LogicFill(v.text, src))
+    Print("|cff40ff40[Test]|r " .. (v.op or "bags to bank") .. ": " .. n .. " item" .. (n == 1 and "" or "s"))
+  elseif k == "ahsearch" then
+    local sb = AuctionHouseFrame and AuctionHouseFrame.SearchBar and AuctionHouseFrame.SearchBar.SearchBox
+    if sb then sb:SetText(LogicFill(v.text, src)) else Print("|cff40ff40[Test]|r AH search: " .. LogicFill(v.text, src) .. " (open the Auction House to see it)") end
   elseif k == "sendchat" then
     Print("|cff40ff40[Test]|r would send to " .. tostring(v.op or "SAY") .. ": " .. LogicFill(v.text, src))
   elseif k == "sound" then if PlaySound then pcall(PlaySound, tonumber(v.number) or 856) end
@@ -590,7 +711,10 @@ local function ValueExpr(ctx, node)
   elseif t == "Checkbox" then return "(" .. var .. ":GetChecked() and \"on\" or \"off\")"
   elseif t == "EditBox" then return var .. ":GetText()"
   elseif t == "Dropdown" then return var .. ".value:GetText()"
-  elseif t == "ScrollFrame" then return "(" .. var .. ".picked or \"\")"
+  elseif t == "ScrollFrame" or t == "RadioGroup" then return "(" .. var .. ".picked or \"\")"
+  elseif t == "ColorSwatch" then return "(" .. var .. ".hex or \"\")"
+  elseif t == "TextArea" then return var .. ".edit:GetText()"
+  elseif t == "ItemSlot" then return "(C_Item.GetItemNameByID(" .. var .. ".itemID) or \"\")"
   elseif t == "Label" or t == "Button" then return var .. ":GetText()"
   end
   return "\"\""
@@ -616,6 +740,8 @@ local function TokenExpr(ctx, key, src)
   local sv = key:match("^saved%.([%w_]+)$")
   if sv then ctx.usesSaved = true return "tostring(" .. SavedVarName(ctx.p) .. "." .. sv .. " or \"\")" end
   if GAME_TOKENS[key] then return GAME_TOKENS[key][2] end
+  local _, itemLua = ItemToken(key)
+  if itemLua then return itemLua end
   local n = NodeByName(key)
   if n then return ValueExpr(ctx, n) end
 end
@@ -637,6 +763,61 @@ local function TextExpr(ctx, text, src)
   if pos <= #text then parts[#parts + 1] = Quote(text:sub(pos)) end
   return table.concat(parts, " .. ")
 end
+
+function LogicTextExpr(ctx, text, src) return TextExpr(ctx, text, src) end
+
+---Live text / bar values (the Live properties) as Lua: one ticker for all of them, twice a second
+function LiveLines(ctx, p)
+  local inner = {}
+  local ids = {}
+  for id in pairs(p.nodes) do ids[#ids + 1] = id end
+  table.sort(ids)
+  for _, id in ipairs(ids) do
+    local n = p.nodes[id]
+    local var = ctx:VarOf(n)
+    local live = n.props and n.props.live
+    if (n.type == "Label" or n.type == "Button") and type(live) == "string" and live ~= "" then
+      inner[#inner + 1] = "  " .. var .. ":SetText(" .. TextExpr(ctx, live, nil) .. ")"
+    elseif n.type == "StatusBar" then
+      local lv, lm = n.props and n.props.liveValue, n.props and n.props.liveMax
+      if type(lm) == "string" and lm ~= "" then
+        inner[#inner + 1] = "  " .. var .. ":SetMinMaxValues(" .. tostring(Prop(n, "min") or 0) .. ", tonumber(" .. TextExpr(ctx, lm, nil) .. ") or " .. tostring(Prop(n, "max") or 100) .. ")"
+      end
+      if type(lv) == "string" and lv ~= "" then
+        inner[#inner + 1] = "  " .. var .. ":SetValue(tonumber(" .. TextExpr(ctx, lv, nil) .. ") or 0)"
+      end
+    end
+  end
+  if #inner == 0 then return {} end
+  local out = { "-- Live text and values (they keep themselves up to date)", "local function UpdateLive()" }
+  for _, l in ipairs(inner) do out[#out + 1] = l end
+  out[#out + 1] = "end"
+  out[#out + 1] = "UpdateLive()"
+  out[#out + 1] = "C_Timer.NewTicker(0.5, UpdateLive)"
+  return out
+end
+
+---While designing and testing: the Live properties, filled in twice a second
+function UpdateLiveWidgets()
+  if not (project and Designing and Designing()) then return end
+  for id, n in pairs(project.nodes) do
+    local f = WidgetOf(id)
+    if f and n.props then
+      if (n.type == "Label" or n.type == "Button") and type(n.props.live) == "string" and n.props.live ~= "" then
+        local target = rawget(f, "fs") or f
+        if target.SetText then target:SetText(LogicFill(n.props.live, nil)) end
+      elseif n.type == "StatusBar" then
+        if type(n.props.liveMax) == "string" and n.props.liveMax ~= "" and f.SetMinMaxValues then
+          f:SetMinMaxValues(Prop(n, "min") or 0, tonumber(LogicFill(n.props.liveMax, nil)) or Prop(n, "max") or 100)
+        end
+        if type(n.props.liveValue) == "string" and n.props.liveValue ~= "" and f.SetValue then
+          f:SetValue(tonumber(LogicFill(n.props.liveValue, nil)) or 0)
+        end
+      end
+    end
+  end
+end
+if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(0.5, function() Safely("live", UpdateLiveWidgets) end) end
 
 -- a value to store: a plain number stays a number, anything else is the text
 local function StoreExpr(ctx, text, src)
@@ -663,6 +844,7 @@ local function Statements(ctx, g, box, indent, depth, out, src)
   elseif k == "settext" and var then
     local tx = TextExpr(ctx, v.text, src)
     if el.type == "Checkbox" then L(var .. ".label:SetText(" .. tx .. ")")
+    elseif el.type == "TextArea" then L(var .. ".edit:SetText(" .. tx .. ")")
     elseif el.type == "Window" then
       L((Prop(el, "template") == "BasicFrameTemplateWithInset" and (var .. ".TitleText:SetText(") or (var .. ":SetTitle(")) .. tx .. ")")
     else L(var .. ":SetText(" .. tx .. ")") end
@@ -670,6 +852,9 @@ local function Statements(ctx, g, box, indent, depth, out, src)
   elseif k == "setvar" and v.key then
     ctx.usesVars = true
     L("vars." .. VarName(v.key, "value") .. " = " .. StoreExpr(ctx, v.text, src))
+  elseif k == "getvalue" and var and v.key then
+    ctx.usesVars = true
+    L("vars." .. VarName(v.key, "value") .. " = " .. ValueExpr(ctx, el))
   elseif k == "addvar" and v.key then
     ctx.usesVars = true
     local name = "vars." .. VarName(v.key, "value")
@@ -685,8 +870,16 @@ local function Statements(ctx, g, box, indent, depth, out, src)
     if t == "Slider" or t == "StatusBar" then L("  " .. var .. ":SetValue(tonumber(" .. sv .. ") or 0)")
     elseif t == "Checkbox" then L("  " .. var .. ":SetChecked(" .. sv .. " == true or " .. sv .. " == \"on\")")
     elseif t == "Dropdown" then L("  " .. var .. ".value:SetText(tostring(" .. sv .. "))")
+    elseif t == "TextArea" then L("  " .. var .. ".edit:SetText(tostring(" .. sv .. "))")
     else L("  " .. var .. ":SetText(tostring(" .. sv .. "))") end
     L("end")
+  elseif k == "bags" then
+    L(BagActionLua(v.op))
+  elseif k == "moveitems" then
+    ctx.helpers.MoveItems = true
+    L("MoveItems(" .. Quote(v.op or "bags to bank") .. ", " .. TextExpr(ctx, v.text, src) .. ")")
+  elseif k == "ahsearch" then
+    L(AH_SEARCH_LUA:format(TextExpr(ctx, v.text, src)))
   elseif k == "sendchat" then
     L("SendChatMessage(" .. TextExpr(ctx, v.text, src) .. ", " .. Quote(v.op or "SAY") .. ")")
   elseif k == "sound" then L("PlaySound(" .. (tonumber(v.number) or 856) .. ")")
@@ -762,7 +955,8 @@ function LogicLines(ctx, p)
         elseif var then
           local script = HOOKS[box.kind]
           if box.kind == "changed" then
-            script = (el.type == "Slider" and "OnValueChanged") or (el.type == "EditBox" and "OnEnterPressed") or (el.type == "Dropdown" and "OnPick") or (el.type == "ScrollFrame" and "OnPick") or "OnClick"
+            script = (el.type == "Slider" and "OnValueChanged") or (el.type == "EditBox" and "OnEnterPressed") or (el.type == "TextArea" and "OnEditFocusLost")
+              or ((el.type == "Dropdown" or el.type == "ScrollFrame" or el.type == "ColorSwatch" or el.type == "RadioGroup") and "OnPick") or "OnClick"
           elseif box.kind == "click" and el.type == "ScrollFrame" then
             script = "OnPick"
           end
@@ -777,7 +971,7 @@ function LogicLines(ctx, p)
             lines[#lines + 1] = "  end"
             lines[#lines + 1] = "end"
           else
-            lines[#lines + 1] = var .. ":HookScript(" .. Quote(script) .. ", function()"
+            lines[#lines + 1] = (el.type == "TextArea" and (var .. ".edit") or var) .. ":HookScript(" .. Quote(script) .. ", function()"
             for _, b in ipairs(body) do lines[#lines + 1] = b end
             lines[#lines + 1] = "end)"
           end

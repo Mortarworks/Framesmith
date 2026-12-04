@@ -19,6 +19,10 @@ First version. I had an old UI designer from the beta and rebuilt it properly.
 - The .toc editor has every field a .toc can have, updates as you type, and you can type the .toc by hand. Minimap button and addon compartment for your addon.
 - Toolbox (was Add): tiles with a small real one of each element, search, drag onto the screen.
 - File menu, a History box (undo / redo by name), and redesigned Elements and Properties panels.
+- New elements: text area, radio group, color swatch, item slot, model, paperdoll.
+- Live text for labels, buttons and bars. Get Value, Move Items (bags / bank / junk), Bags & Bank, AH Search Text, bag / money / mail info.
+- A game event watcher, run it live without /reload, styles and your own pieces, stretch across or up and down, translations, what changed since the export, publishing files.
+- The top bar redone in groups.
 - Clickable rows in scroll lists. Long text on buttons ends in "..." instead of spilling out.
 - Export clean Lua, a whole starter addon, or a design string. Import any of them back.
 - A small Windows companion that writes the addon folder for you.

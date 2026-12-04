@@ -59,14 +59,32 @@ function FileMenu(owner)
   T("Get it out")
   I("Export Lua...", function() ShowExport("lua") end, "The design as Lua code.")
   I("Export addon...", function() ShowExport("addonlua") end, "A whole addon: .toc, .lua and Design.lua.")
+  I("Run it live (no /reload)", function()
+    local ok, err = RunLive()
+    if ok then Print("Running " .. project.name .. " live. Stop is on the bar at the top.") else Print("|cffff5555Didn't run:|r " .. tostring(err)) end
+  end, "Your addon runs for real right now, as exported: its saved data goes in a test table. Stop takes it all away.")
+  I("What changed since the export...", function() ShowChanges() end, "Every element, logic and .toc change since you last exported.")
+  I("Publishing files...", function()
+    local files = PublishFiles(project)
+    local names = {}
+    for name in pairs(files) do names[#names + 1] = name end
+    table.sort(names)
+    local items = { { title = true, text = "Copy one (or turn on Publishing files in the .toc to export them)" } }
+    for _, name in ipairs(names) do
+      items[#items + 1] = { text = name, func = function() ShowCopyBox(name, "Ctrl+A, Ctrl+C. Save it as " .. name .. " in the addon's folder.", files[name]) end }
+    end
+    ShowMenu(owner, items)
+  end, ".pkgmeta, a GitHub release workflow for CurseForge, a README and a CHANGELOG to start from.")
   I("Save for the Windows companion", function()
     local folder = SaveForCompanion(project, "addon")
     Print(("Saved %s for the companion: /reload, then Write to AddOns in Framesmith Companion."):format(folder))
   end, "The companion writes the addon folder after /reload.")
   I("Edit the .toc...", function() ToggleToc() end)
+  I("Translations...", function() ShowTranslate() end, "Every text in other languages; the addon picks the player's.")
   T("Make it do things")
   I("Logic...", function() ToggleLogic() end)
   I("Code window...", function() ToggleCode() end)
+  I("Watch game events...", function() ShowEventWatch() end, "The game's events as they happen; click one for an On Game Event box.")
   I("Test mode", function() EnterTestMode() end, "Escape comes back.")
   I("Hide game UI", function() EnterCleanView() end, "Only your design on screen. Escape comes back.")
   T("Framesmith")
@@ -103,68 +121,96 @@ local function PanelsMenu(owner)
   ShowMenu(owner, items)
 end
 
+-- the groups along the bar, left to right (a thin line between groups)
+local GRAY, BLUE, GREEN, ORANGE, GOLD, RED = { 0.6, 0.65, 0.75 }, { 0.4, 0.7, 1 }, { 0.3, 0.9, 0.4 }, { 0.95, 0.5, 0.2 }, { 1, 0.82, 0 }, { 1, 0.4, 0.35 }
+
 local function Build()
-  local b = Panel("FramesmithToolbar", { w = 980, h = 36, key = "toolbar", noClose = true, strata = TOOL_STRATA })
-  local x = 8
-  local function Add(btn, w, gap)
-    btn:SetPoint("LEFT", b, "LEFT", x, 0)
-    x = x + (w or btn:GetWidth()) + (gap or 4)
-    return btn
-  end
+  local b = Panel("FramesmithToolbar", { w = 980, h = 38, key = "toolbar", noClose = true, strata = TOOL_STRATA })
   b.logo = b:CreateTexture(nil, "ARTWORK")
-  b.logo:SetSize(20, 20)
+  b.logo:SetSize(22, 22)
   b.logo:SetPoint("LEFT", 8, 0)
   b.logo:SetTexture(ICON)
-  x = 32
-  b.file = Add(SmallButton(b, "File", 50, function(self) FileMenu(self) end, "File",
-    "New, open (and recent ones), samples, save a copy, import, export, the .toc, the companion."), 50, 2)
-  b.project = Add(SmallButton(b, "Project", 170, function() ToggleProjects() end, "Projects",
-    "Your designs: open, make a new one, rename, copy, delete, import."), 170)
-  b.undo = Add(SmallButton(b, "Undo", 52, function() Undo() end, "Undo", "Ctrl+Z"), 52, 2)
-  b.redo = Add(SmallButton(b, "Redo", 52, function() Redo() end, "Redo", "Ctrl+Y or Ctrl+Shift+Z"), 52, 10)
-  b.snap = Add(SmallButton(b, "Snap", 76, function()
-    Settings().snap = not Settings().snap
-    RefreshToolbar()
-  end, "Snap to grid", "Moving and resizing jump to the grid. Shift+arrow keys move one grid step."), 76, 2)
-  b.grid = Add(SmallButton(b, "Grid 16", 70, function(self) GridMenu(self) end, "Grid",
-    "Grid size, grid lines, center lines, and a dark screen behind your design."), 70, 10)
-  b.align = Add(SmallButton(b, "Line up", 70, function(self) AlignMenu(self) end, "Line up",
-    "Line up edges or centers, spread out with even gaps, same size. Ctrl-click elements to pick more than one."), 70, 10)
-  b.test = Add(SmallButton(b, "|cff40ff40Test|r", 60, function() EnterTestMode() end, "Test",
-    "Try your design for real: buttons click, tabs switch, windows drag. Escape comes back."), 60, 2)
-  b.clean = Add(SmallButton(b, "Hide UI", 64, function() EnterCleanView() end, "Hide game UI",
-    "Hides the game's UI (bars, minimap, chat, these panels) and leaves only your design on screen, for a clean look or a screenshot. Escape brings it all back."), 64, 2)
-  b.export = Add(SmallButton(b, "Export", 64, function() ShowExport() end, "Export",
-    "Your design as Lua code, as a whole starter addon, or as a design string to share."), 64, 2)
-  b.import = Add(SmallButton(b, "Import", 64, function() ShowImport() end, "Import",
-    "Paste exported code or a design string: it opens as a new project."), 64, 2)
-  b.code = Add(SmallButton(b, "Code", 56, function() ToggleCode() end, "Code",
-    "A Lua editor: colors, line numbers, a compile check and lint while you type, and Run."), 56, 2)
-  b.logic = Add(SmallButton(b, "Logic", 56, function() ToggleLogic() end, "Logic",
-    "Make it do things without code: boxes and cables (When clicked, then Show, Set text, If ticked...). Test mode runs it; Export writes it as Lua."), 56, 2)
-  b.toc = Add(SmallButton(b, ".toc", 48, function() ToggleToc() end, ".toc",
-    "The exported addon's .toc: title, saved data, icon, category, dependencies, with ready-made toc templates."), 48, 10)
-  b.panels = Add(SmallButton(b, "Panels", 64, function(self) PanelsMenu(self) end, "Panels",
-    "Show or hide the Toolbox, Elements and Properties, or put them back where they started."), 64, 2)
-  b.settings = Add(SmallButton(b, "Settings", 70, function() OpenOptions() end, "Settings", "Everything Framesmith can do differently."), 70, 2)
-  b.help = Add(SmallButton(b, "?", 26, function() StartTour() end, "Show me around", "A short tour of the panels."), 26, 10)
-  b.done = Add(SmallButton(b, "Done", 56, function() StopDesigning() end, "Done", "Stop designing. Everything is saved as you go."), 56)
-  b:SetWidth(x + 4)
-  b.fsDefaultW = x + 4
+  local function F(key, text, w, color, fn, tipT, tipX)
+    b[key] = FlatButton(b, text, w, color, fn, tipT, tipX, 24)
+    return b[key]
+  end
+  F("file", "File", 44, GOLD, function(self) FileMenu(self) end, "File",
+    "New, open (and recent ones), samples, save a copy, import, export, the .toc, the companion.")
+  F("project", "Project", 170, GOLD, function() ToggleProjects() end, "Projects",
+    "Your designs: open, make a new one, rename, copy, delete, import.")
+  F("undo", "Undo", 46, GRAY, function() Undo() end, "Undo", "Ctrl+Z (the History box lists every step).")
+  F("redo", "Redo", 46, GRAY, function() Redo() end, "Redo", "Ctrl+Y or Ctrl+Shift+Z")
+  F("snap", "Snap", 70, BLUE, function() Settings().snap = not Settings().snap; RefreshToolbar() end, "Snap to grid",
+    "Moving and resizing jump to the grid lines. Shift+arrow keys move one grid step.")
+  F("grid", "Grid 16", 62, BLUE, function(self) GridMenu(self) end, "Grid", "Grid size, grid lines, center lines, and a dark screen behind your design.")
+  F("align", "Line up", 62, BLUE, function(self) AlignMenu(self) end, "Line up",
+    "Line up edges or centers, spread out with even gaps, same size. Ctrl-click elements to pick more than one.")
+  F("test", "|cff60ff70>|r Test", 60, GREEN, function() EnterTestMode() end, "Test",
+    "Try your design for real: buttons click, tabs switch, logic runs. Escape comes back.")
+  F("clean", "Hide UI", 60, GREEN, function() EnterCleanView() end, "Hide game UI",
+    "Only your design on screen, for a clean look or a screenshot. Escape brings it all back.")
+  F("logic", "Logic", 50, ORANGE, function() ToggleLogic() end, "Logic",
+    "Make it do things without code: events, actions, branches, variables, saved data.")
+  F("code", "Code", 46, ORANGE, function() ToggleCode() end, "Code", "A Lua editor: colors, line numbers, a compile check and lint, and Run.")
+  F("toc", ".toc", 40, ORANGE, function() ToggleToc() end, ".toc", "The addon's .toc: every field, templates, typed by hand if you like.")
+  F("export", "Export", 54, GOLD, function() ShowExport() end, "Export", "Lua code, a whole addon, or a design string to share.")
+  F("import", "Import", 54, GOLD, function() ShowImport() end, "Import", "Paste exported code or a design string: it opens as a new project.")
+  F("panels", "Panels", 54, GRAY, function(self) PanelsMenu(self) end, "Panels", "Show or hide the Toolbox, Elements, Properties and History, or put them back.")
+  F("settings", "Settings", 62, GRAY, function() OpenOptions() end, "Settings", "Everything Framesmith can do differently.")
+  F("help", "?", 24, GRAY, function() StartTour() end, "Show me around", "A short tour of the panels.")
+  F("done", "Done", 50, RED, function() StopDesigning() end, "Done", "Stop designing. Everything is saved as you go.")
+  b.groups = {
+    { "file", "project" }, { "undo", "redo" }, { "snap", "grid", "align" }, { "test", "clean" },
+    { "logic", "code", "toc" }, { "export", "import" }, { "panels", "settings", "help" }, { "done" },
+  }
+  b.seps = {}
   bar = b
   return b
+end
+
+-- lay the bar out (hidden buttons leave no gap)
+local function LayoutBar()
+  local b = bar
+  local x = 36
+  local sep = 0
+  for gi, group in ipairs(b.groups) do
+    local any = false
+    for _, key in ipairs(group) do
+      local btn = b[key]
+      if btn:IsShown() then
+        btn:ClearAllPoints()
+        btn:SetPoint("LEFT", b, "LEFT", x, 0)
+        x = x + btn:GetWidth() + 3
+        any = true
+      end
+    end
+    if any and gi < #b.groups then
+      sep = sep + 1
+      local t = b.seps[sep]
+      if not t then t = b:CreateTexture(nil, "ARTWORK"); t:SetColorTexture(1, 1, 1, 0.14); t:SetSize(1, 20); b.seps[sep] = t end
+      t:ClearAllPoints()
+      t:SetPoint("LEFT", b, "LEFT", x + 3, 0)
+      t:Show()
+      x = x + 10
+    end
+  end
+  for i = sep + 1, #b.seps do b.seps[i]:Hide() end
+  b:SetWidth(x + 6)
+  b.fsDefaultW = x + 6
 end
 
 function ToolbarFrame() return bar end
 
 function RefreshToolbar()
   if not (bar and bar:IsShown()) then return end
-  bar.project:SetText((project and project.name or "Project") .. " |cff999999v|r")
+  local steps = #UndoSteps()
+  bar.project:SetText((project and project.name or "Project") .. (steps > 0 and (" |cff808080(" .. steps .. ")|r") or ""))
   bar.undo:SetEnabled(CanUndo())
   bar.redo:SetEnabled(CanRedo())
   bar.snap:SetText("Snap " .. OnOff(Settings().snap))
   bar.grid:SetText("Grid " .. (Settings().gridSize or 16))
   bar.align:SetShown(not IsSimple())
+  LayoutBar()
 end
 OnChanged(function(what) if what ~= "drag" then RefreshToolbar() end end)
 

@@ -124,7 +124,7 @@ end
 -- Boxes
 ------------------------------------------------------------------------
 local NEEDS_ELEMENT = { click = true, changed = true, shown = true, hidden = true, show = true, hide = true, toggle = true,
-  settext = true, setvalue = true, check = true, ifchecked = true, ifshown = true, restore = true }
+  settext = true, setvalue = true, check = true, ifchecked = true, ifshown = true, restore = true, getvalue = true }
 
 -- what the text editor says about each field
 local FIELD_LABEL = {
@@ -134,7 +134,7 @@ local FIELD_LABEL = {
 }
 local TOKEN_HELP = "|cffffd100{value}|r what started it  |cffffd100{args}|r all of it  |cffffd100{var.name}|r  |cffffd100{saved.name}|r  "
   .. "|cffffd100{player.name}|r |cffffd100{player.level}|r |cffffd100{player.health}|r |cffffd100{target.name}|r |cffffd100{zone}|r "
-  .. "|cffffd100{gold}|r |cffffd100{time}|r  |cffffd100{elementName}|r an element's value"
+  .. "|cffffd100{gold}|r |cffffd100{money}|r |cffffd100{bags.free}|r |cffffd100{count.ITEMID}|r |cffffd100{total.ITEMID}|r |cffffd100{mail.count}|r |cffffd100{time}|r  |cffffd100{elementName}|r an element's value"
 
 local function OpenEditor(box, field)
   local k = LOGIC_KINDS[box.kind]
@@ -144,7 +144,7 @@ local function OpenEditor(box, field)
   local label = FIELD_LABEL[field]
   if field == "text" then
     label = (box.kind == "slash" and "The command (with the /)") or (box.kind == "gameevent" and "The game event (like PLAYER_LEVEL_UP)")
-      or (box.kind == "ifvalue" and "What to check") or (box.kind == "save" and "What to save") or (box.kind == "setvar" and "The value") or "The text"
+      or (box.kind == "ifvalue" and "What to check") or (box.kind == "moveitems" and "Which items: part of a name, an item ID, or *") or (box.kind == "save" and "What to save") or (box.kind == "setvar" and "The value") or "The text"
   elseif field == "number" then
     label = (box.kind == "wait" or box.kind == "every") and "How many seconds" or "The number"
   end
@@ -153,6 +153,8 @@ local function OpenEditor(box, field)
   win.edit.help:SetText(takesTokens and box.kind ~= "slash" and box.kind ~= "gameevent" and TOKEN_HELP or "")
   win.edit.box:SetText(tostring(box.v[field] or ""))
   win.edit.box:SetMultiLine(field == "code")
+  -- one line: a box you can see and click; Lua: as tall as the area (it grows with the text)
+  win.edit.box:SetHeight(field == "code" and 120 or 22)
   win.edit:Show()
   win.edit.box:SetFocus()
   win.edit.box:HighlightText()
@@ -160,12 +162,13 @@ end
 
 -- the game events to pick from (and Type one...)
 local function EventMenu(box, owner)
-  local items = { { title = true, text = "Game event" } }
+  local items = { { title = true, text = "Event" } }
   for _, e in ipairs(GAME_EVENTS) do
     items[#items + 1] = { text = e[1] .. " |cff999999" .. e[2] .. "|r", checked = box.v.text == e[1],
       func = function() LogicSet(box.id, "text", e[1]) end }
   end
   items[#items + 1] = { text = "Type one...", func = function() OpenEditor(box, "text") end }
+  items[#items + 1] = { text = "Watch them live...", func = function() ShowEventWatch() end, tip = "See which events fire when you do something, then click one." }
   ShowMenu(owner, items)
 end
 
@@ -175,23 +178,33 @@ local function EditValues(box, owner)
   local items = {}
   if box.kind == "gameevent" then EventMenu(box, owner) return end
   if NEEDS_ELEMENT[box.kind] then
-    items[#items + 1] = { title = true, text = "Which one?" }
+    items[#items + 1] = { title = true, text = "Element" }
     local list = LogicElements(box.kind)
-    if #list == 0 then items[#items + 1] = { text = "(nothing of the right kind in your design yet)", disabled = true } end
+    if #list == 0 then items[#items + 1] = { text = "(no matching elements in the design)", disabled = true } end
     for _, n in ipairs(list) do
       items[#items + 1] = { text = n.name .. " |cff999999" .. TYPES[n.type].label .. "|r", checked = box.v.element == n.id,
         func = function() LogicSet(box.id, "element", n.id) end }
     end
   end
   if k.bool then
-    items[#items + 1] = { title = true, text = "Check or uncheck?" }
-    items[#items + 1] = { text = "Check it", checked = box.v.bool, func = function() LogicSet(box.id, "bool", true) end }
-    items[#items + 1] = { text = "Uncheck it", checked = not box.v.bool, func = function() LogicSet(box.id, "bool", false) end }
+    items[#items + 1] = { title = true, text = "State" }
+    items[#items + 1] = { text = "SetChecked(true)", checked = box.v.bool, func = function() LogicSet(box.id, "bool", true) end }
+    items[#items + 1] = { text = "SetChecked(false)", checked = not box.v.bool, func = function() LogicSet(box.id, "bool", false) end }
   end
   if box.kind == "ifvalue" then
-    items[#items + 1] = { title = true, text = "How to compare" }
+    items[#items + 1] = { title = true, text = "Operator" }
     for _, op in ipairs(LOGIC_OPS) do
-      items[#items + 1] = { text = op, checked = (box.v.op or "is") == op, func = function() LogicSet(box.id, "op", op) end }
+      items[#items + 1] = { text = LOGIC_OP_WORDS[op] or op, checked = (box.v.op or "is") == op, func = function() LogicSet(box.id, "op", op) end }
+    end
+  elseif box.kind == "moveitems" then
+    items[#items + 1] = { title = true, text = "Direction" }
+    for _, op in ipairs(MOVE_HOWS) do
+      items[#items + 1] = { text = op, checked = (box.v.op or "bags to bank") == op, func = function() LogicSet(box.id, "op", op) end }
+    end
+  elseif box.kind == "bags" then
+    items[#items + 1] = { title = true, text = "Action" }
+    for _, op in ipairs(BAG_ACTIONS) do
+      items[#items + 1] = { text = op, checked = (box.v.op or "open all bags") == op, func = function() LogicSet(box.id, "op", op) end }
     end
   elseif box.kind == "sendchat" then
     items[#items + 1] = { title = true, text = "Channel" }
@@ -208,7 +221,7 @@ local function EditValues(box, owner)
   if k.code then typed[#typed + 1] = { "code", "Edit the Lua..." } end
   if #typed > 0 then
     if #items == 0 and #typed == 1 then OpenEditor(box, typed[1][1]) return end
-    items[#items + 1] = { title = true, text = "Type" }
+    items[#items + 1] = { title = true, text = "Edit" }
     for _, t in ipairs(typed) do
       local field = t[1]
       items[#items + 1] = { text = t[2], func = function() OpenEditor(box, field) end }
@@ -275,7 +288,7 @@ local function MakeBox(w)
   -- the sentence: click to pick the element / change the text
   f.value = CreateFrame("Button", nil, f)
   f.value:SetPoint("TOPLEFT", 14, -26)
-  f.value:SetPoint("TOPRIGHT", -14, -26)
+  f.value:SetPoint("TOPRIGHT", -40, -26) -- (room for the "then" / "yes" / "no" labels)
   f.value:SetHeight(40)
   f.value.text = f.value:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   f.value.text:SetPoint("TOPLEFT", 0, 0)
@@ -302,7 +315,8 @@ local function MakeBox(w)
   f.pins = {}
   f.head:SetScript("OnMouseDown", function(self, mouse)
     if mouse ~= "LeftButton" or not f.box then return end
-    -- the box you grab comes to the front
+    -- the box you grab is picked (Delete removes it) and comes to the front
+    w.picked = f.box.id
     w.topLevel = (w.topLevel or 400) + 3
     RaiseBox(w, f, w.topLevel)
     local x, y = Cursor(w)
@@ -329,7 +343,7 @@ local function MakeBox(w)
   end)
   TipOn(f.head, function() return f.box and LOGIC_KINDS[f.box.kind].label or "" end,
     function() return f.box and (LOGIC_KINDS[f.box.kind].tip or "") or "" end,
-    "Drag to move. Right-click: copy, cut cables, delete.", "ANCHOR_TOP")
+    "Drag to move (and pick it: Delete removes it). Right-click: copy, cut cables, delete.", "ANCHOR_TOP")
   f.value:SetScript("OnClick", function(self) if f.box then EditValues(f.box, self) end end)
   TipOn(f.value, "Click to change", function()
     if not f.box then return "" end
@@ -449,6 +463,8 @@ function RefreshLogic()
       if st.needs then f:SetBackdropBorderColor(1, 0.3, 0.2, 1)
       else f:SetBackdropBorderColor(c[1], c[2], c[3], 1) end
     end
+    -- the picked one: a gold edge
+    if w.picked == id and f.SetBackdropBorderColor then f:SetBackdropBorderColor(1, 0.82, 0, 1) end
     local a = st.connected and 1 or 0.6
     if w.matches and not w.matches[id] then a = 0.18 end -- Find: what doesn't match fades
     f:SetAlpha(a)
@@ -918,10 +934,11 @@ local function Build()
   CloseOnEscape(w)
   -- the list of boxes to add, in three numbered groups
   local scroll, list = ScrollArea(w)
-  scroll:SetPoint("TOPLEFT", 10, -28)
+  -- (the scroll bar sits inside the list's column, not over the board)
+  scroll:SetPoint("TOPLEFT", 10, -32)
   scroll:SetPoint("BOTTOMLEFT", 10, 30)
-  scroll:SetWidth(LIST_W)
-  list:SetWidth(LIST_W - 4)
+  scroll:SetWidth(LIST_W - 22)
+  list:SetWidth(LIST_W - 26)
   local y = 2
   w.addRows = {}
   for _, grp in ipairs(GROUPS) do
@@ -936,7 +953,7 @@ local function Build()
     for _, key in ipairs(LOGIC_ORDER) do
       local k = LOGIC_KINDS[key]
       if k.group == grp.key then
-        local b = AddRow(list, key, k, LIST_W - 8, function()
+        local b = AddRow(list, key, k, LIST_W - 28, function()
           local x, y2 = NextBoxSpot(w)
           LogicAddBox(key, x, y2)
         end)
@@ -1019,6 +1036,7 @@ local function Build()
       return
     end
     if mouse ~= "LeftButton" then return end
+    w.picked = nil -- a click on the empty board unpicks
     local g = Graph()
     dragging = { pan = true, sx = x, sy = y2, x = g.panX or 0, y = g.panY or 0 }
     Hint("Panning")
@@ -1088,7 +1106,7 @@ local function Build()
 
   -- editing a text / number / Lua value
   local edit = CreateFrame("Frame", nil, w, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  edit:SetSize(440, 190)
+  edit:SetSize(460, 230)
   edit:SetPoint("CENTER", canvas, "CENTER")
   edit:SetFrameLevel(w:GetFrameLevel() + 50)
   edit.solid = true
@@ -1104,7 +1122,7 @@ local function Build()
   edit.label:SetPoint("TOPLEFT", 14, -34)
   local escroll = CreateFrame("ScrollFrame", nil, edit, "UIPanelScrollFrameTemplate")
   escroll:SetPoint("TOPLEFT", 14, -52)
-  escroll:SetPoint("BOTTOMRIGHT", -34, 64)
+  escroll:SetPoint("BOTTOMRIGHT", -34, 84)
   local ebg = edit:CreateTexture(nil, "ARTWORK")
   ebg:SetPoint("TOPLEFT", escroll, "TOPLEFT", -4, 4)
   ebg:SetPoint("BOTTOMRIGHT", escroll, "BOTTOMRIGHT", 4, -4)
@@ -1112,12 +1130,17 @@ local function Build()
   local ebox = CreateFrame("EditBox", nil, escroll)
   ebox:SetAutoFocus(false)
   ebox:SetFontObject("ChatFontNormal")
-  ebox:SetWidth(380)
+  ebox:SetWidth(390)
+  ebox:SetHeight(22)
   escroll:SetScrollChild(ebox)
+  -- clicking anywhere in the box area types into it
+  escroll:EnableMouse(true)
+  escroll:SetScript("OnMouseDown", function() ebox:SetFocus() end)
   edit.box = ebox
   edit.help = edit:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  edit.help:SetPoint("BOTTOMLEFT", 14, 38)
-  edit.help:SetPoint("BOTTOMRIGHT", -14, 38)
+  edit.help:SetPoint("BOTTOMLEFT", 14, 40)
+  edit.help:SetPoint("BOTTOMRIGHT", -14, 40)
+  edit.help:SetJustifyV("BOTTOM")
   edit.help:SetJustifyH("LEFT")
   local function Done()
     local b = win.editBox
@@ -1165,6 +1188,10 @@ function ShowLogic()
 end
 function ToggleLogic() if win and win:IsShown() then win:Hide() else ShowLogic() end end
 function LogicFrame() return win end
+function LogicPickedBox()
+  local id = win and win.picked
+  if id and Graph().boxes[id] then return id end
+end
 function LogicBoxFrame(id) return boxFrames[id] end
 
 ns.stamps = ns.stamps or {}

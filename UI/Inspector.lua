@@ -210,15 +210,15 @@ function BuildInspector()
   p.sub:SetPoint("RIGHT", -6, 0)
   p.sub:SetJustifyH("LEFT")
   local function Sel1() return FirstSelected() end
-  p.qCopy = FlatButton(p.card, "Copy", 44, { 0.4, 0.7, 1 }, function() Duplicate() end, "Duplicate", "A copy next to it (Ctrl+D).", 18)
+  p.qCopy = FlatButton(p.card, "Copy", 38, { 0.4, 0.7, 1 }, function() Duplicate() end, "Duplicate", "A copy next to it (Ctrl+D).", 18)
   p.qCopy:SetPoint("BOTTOMLEFT", 6, 6)
-  p.qCenter = FlatButton(p.card, "Center", 50, nil, function()
+  p.qCenter = FlatButton(p.card, "Center", 44, nil, function()
     local n = Sel1()
     if not n or n.fill then return end
     Edit("center " .. n.name, function() n.anchor.point, n.anchor.relPoint, n.anchor.rel, n.anchor.x, n.anchor.y = "CENTER", "CENTER", nil, 0, 0 end)
   end, "Center", "Right in the middle of its frame (or the screen).", 18)
   p.qCenter:SetPoint("LEFT", p.qCopy, "RIGHT", 3, 0)
-  p.qLogic = FlatButton(p.card, "Logic", 46, { 0.9, 0.45, 0.15 }, function()
+  p.qLogic = FlatButton(p.card, "Logic", 38, { 0.9, 0.45, 0.15 }, function()
     local n = Sel1()
     if not n then return end
     -- the right event for it (clicked / changed / shown), wired from the Logic window
@@ -233,7 +233,32 @@ function BuildInspector()
     if has and FocusLogicBox then FocusLogicBox(has.id) end
   end, "Logic", "Opens the Logic window on this element's event (On Click, On Change or On Show), adding it if there isn't one yet.", 18)
   p.qLogic:SetPoint("LEFT", p.qCenter, "RIGHT", 3, 0)
-  p.qDel = FlatButton(p.card, "Delete", 48, { 1, 0.35, 0.3 }, function() DeleteSelected() end, "Delete", "It and what's inside it. Ctrl+Z brings it back.", 18)
+  p.qStyle = FlatButton(p.card, "Style", 36, { 0.7, 0.55, 1 }, function(self)
+    local n = Sel1()
+    if not n then return end
+    local items = { { title = true, text = "Styles for " .. TYPES[n.type].label } }
+    local names = StylesFor(n.type)
+    if #names == 0 then items[#items + 1] = { text = "(none saved yet)", disabled = true } end
+    for _, name in ipairs(names) do
+      items[#items + 1] = { text = "Apply: " .. name, func = function() ApplyStyle(name) end }
+    end
+    items[#items + 1] = { title = true, text = "Save" }
+    items[#items + 1] = { text = "Save its look as a style...", func = function()
+      AskText("Save a style", "Its font, colors, backdrop and look (not its text), for any " .. TYPES[n.type].label .. ".", n.name .. " look",
+        function(name) SaveStyle(name, n); Print("Style saved: " .. name .. ". Pick other " .. TYPES[n.type].label .. "s and choose it under Style.") end)
+    end }
+    items[#items + 1] = { text = "Save it as a piece (My pieces)...", func = function()
+      AskText("Save a piece", "It and everything inside it, for any project (Toolbox, My pieces).", n.name,
+        function(name) SavePiece(name); Print("Saved to My pieces: " .. name .. ".") end)
+    end }
+    if #names > 0 then
+      items[#items + 1] = { title = true, text = "Delete a style" }
+      for _, name in ipairs(names) do items[#items + 1] = { text = "|cffff6060" .. name .. "|r", func = function() DeleteStyle(name) end } end
+    end
+    ShowMenu(self, items)
+  end, "Style", "Save its look and put it on other elements of the same kind, or save it (with what's inside) as your own piece.", 18)
+  p.qStyle:SetPoint("LEFT", p.qLogic, "RIGHT", 3, 0)
+  p.qDel = FlatButton(p.card, "Delete", 42, { 1, 0.35, 0.3 }, function() DeleteSelected() end, "Delete", "It and what's inside it. Ctrl+Z brings it back.", 18)
   p.qDel:SetPoint("BOTTOMRIGHT", -6, 6)
 
   -- the sections: a colored bar and a name, click to fold
@@ -418,7 +443,7 @@ function RefreshInspector(what)
     return y0 + 22, not folded[h.key]
   end
   local y = 0
-  local quick = { insp.qCopy, insp.qCenter, insp.qLogic, insp.qDel }
+  local quick = { insp.qCopy, insp.qCenter, insp.qLogic, insp.qStyle, insp.qDel }
   if #sel == 0 then
     shownNode = nil
     insp.cardIcon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
@@ -439,7 +464,7 @@ function RefreshInspector(what)
     insp.cardIcon:SetTexture(TYPES[sel[1].type].icon)
     insp.head:SetText(#sel .. " picked")
     insp.sub:SetText("Lined up to the first: " .. sel[1].name)
-    insp.qCenter:Hide(); insp.qLogic:Hide()
+    insp.qCenter:Hide(); insp.qLogic:Hide(); insp.qStyle:Hide()
     y = 78
     local open
     y, open = Section(insp.hLine, y)
@@ -541,11 +566,28 @@ function RefreshInspector(what)
     r.refresh()
   end
   if open and not n.fill then
-    local fr = Row("Fill its frame", "bool", nil, nil, function()
-      Edit("fill", function() n.fill = true end)
+    -- stretch: across its frame, up and down, or both (fills it)
+    local STRETCH = { "no", "across", "up and down", "both (fill its frame)" }
+    local cur = n.fillX and "across" or (n.fillY and "up and down" or "no")
+    local sr = Row("Stretch", "choice", nil, nil, function(owner)
+      ChoiceMenu(owner, STRETCH, cur, function(c)
+        Edit("stretch " .. c, function()
+          KeepSpot(n, function()
+            n.fillX, n.fillY = nil, nil
+            if c == "across" then n.fillX = true elseif c == "up and down" then n.fillY = true
+            elseif c == "both (fill its frame)" then n.fill = true end
+          end)
+        end)
+      end)
     end)
-    fr.refresh = function() SetPill(fr, false, "off (click to stretch)") end
-    fr.refresh()
+    sr.tip = "Across: as wide as its frame (it keeps its height and where it sits up and down): title bars, footers. Up and down: as tall. Both: fills it. It follows when the frame is resized."
+    sr.refresh = function() sr.choice:SetText(cur) end
+    sr.refresh()
+    if n.fillX or n.fillY then
+      local gr = Row("Gap at edges", "number", nil, function(text) ChangeField(n, "inset", tonumber(text) or 0) end)
+      gr.refresh = function() gr.field:Set(n.inset or 0) end
+      gr.refresh()
+    end
   end
   -- look
   y, open = Section(insp.hLook, y + 4)

@@ -223,6 +223,7 @@ Define({
     { key = "style", label = "Style", kind = "choice", choices = BUTTON_STYLES, default = "panel", tip = "panel: the game's red button. close: the X. icon: a square icon. plain: just text." },
     { key = "icon", label = "Icon", kind = "texture", default = "Interface\\Icons\\INV_Misc_QuestionMark", tip = "For the icon style." },
     { key = "action", label = "On click", kind = "choice", choices = BUTTON_ACTIONS, default = "say", tip = "say: prints its text. close window: hides the window it's in. toggle next: shows/hides the element after it. Works in test mode and the exported code." },
+    { key = "live", label = "Live text", kind = "text", default = "", tip = "Text that keeps itself up to date (twice a second, here, in test mode and in the export): {player.health} / {player.healthmax}, {zone}, {time}, {gold}, {var.name}, {saved.name}, another element by name. Empty: off." },
     TOOLTIP_PROP,
   },
   build = function(parent)
@@ -308,6 +309,7 @@ Define({
     { key = "justifyV", label = "Up/down", kind = "choice", choices = JUSTIFY_V, default = "MIDDLE", advanced = true },
     { key = "color", label = "Color", kind = "color", default = { 1, 0.82, 0, 1 }, tip = "Clear it (right-click the swatch) to keep the font's own color." },
     { key = "wrap", label = "Wrap lines", kind = "bool", default = true, advanced = true },
+    { key = "live", label = "Live text", kind = "text", default = "", tip = "Text that keeps itself up to date (twice a second, here, in test mode and in the export): {player.health} / {player.healthmax}, {zone}, {time}, {gold}, {var.name}, {saved.name}, another element by name. Empty: off." },
   },
   build = function(parent)
     local f = CreateFrame("Frame", nil, parent)
@@ -427,6 +429,8 @@ Define({
     { key = "color", label = "Color", kind = "color", default = { 0.2, 0.75, 0.25, 1 } },
     { key = "texture", label = "Bar art", kind = "choice", choices = BAR_TEXTURES, default = BAR_TEXTURES[1], advanced = true },
     { key = "showText", label = "Show numbers", kind = "bool", default = true },
+    { key = "liveValue", label = "Live value", kind = "text", default = "", tip = "A number that keeps itself up to date: {player.health}, {var.name}... Empty: off." },
+    { key = "liveMax", label = "Live max", kind = "text", default = "", tip = "Its top, kept up to date too: {player.healthmax}. Empty: Max." },
   },
   build = function(parent)
     local f = CreateFrame("StatusBar", nil, parent)
@@ -843,6 +847,390 @@ end
 ------------------------------------------------------------------------
 -- Helpers the exported code needs (only the ones a design uses)
 ------------------------------------------------------------------------
+------------------------------------------------------------------------
+-- Color swatch: a color box; click it for the game's color picker. Its value is the color as hex.
+------------------------------------------------------------------------
+local function Hex(c) return ("%02x%02x%02x"):format(math.floor((c[1] or 1) * 255 + 0.5), math.floor((c[2] or 1) * 255 + 0.5), math.floor((c[3] or 1) * 255 + 0.5)) end
+Define({
+  key = "ColorSwatch", label = "Color swatch", icon = "Interface\\Icons\\INV_Misc_Gem_Variety_01", w = 26, h = 26,
+  tip = "A color box with a label: click it to pick a color (the game's color picker). Its value is the color as hex (ff8000).",
+  props = {
+    { key = "text", label = "Label", kind = "text", default = "Color" },
+    { key = "color", label = "Color", kind = "color", default = { 1, 0.5, 0, 1 } },
+    TOOLTIP_PROP,
+  },
+  build = function(parent)
+    local f = CreateFrame("Button", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    if f.SetBackdrop then
+      f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+      f:SetBackdropColor(0, 0, 0, 1)
+      f:SetBackdropBorderColor(0.8, 0.8, 0.8, 1)
+    end
+    f.swatch = f:CreateTexture(nil, "ARTWORK")
+    f.swatch:SetPoint("TOPLEFT", 3, -3)
+    f.swatch:SetPoint("BOTTOMRIGHT", -3, 3)
+    f.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.label:SetPoint("LEFT", f, "RIGHT", 6, 0)
+    f:SetScript("OnClick", function(self)
+      if not (TestMode() and self.fsNode) then return end
+      local c = self.color or { 1, 1, 1 }
+      ShowColorPicker({ title = P(self.fsNode, "text") or "Color", r = c[1], g = c[2], b = c[3], a = 1,
+        onChange = function(r, g, b)
+          self.color = { r, g, b }
+          self.swatch:SetColorTexture(r, g, b)
+          self.hex = Hex(self.color)
+          TestSay("color " .. self.hex)
+          LogicFire("changed", self.fsNode.id)
+        end })
+    end)
+    Tip(f)
+    return f
+  end,
+  apply = function(f, node)
+    local c = P(node, "color") or { 1, 1, 1, 1 }
+    f.color = { c[1], c[2], c[3] }
+    f.hex = Hex(f.color)
+    f.swatch:SetColorTexture(c[1], c[2], c[3], 1)
+    f.label:SetText(P(node, "text") or "")
+  end,
+  emit = function(ctx, node, v, parent)
+    local c = P(node, "color") or { 1, 1, 1, 1 }
+    ctx:Line(("local %s = CreateFrame(\"Button\", %s, %s, \"BackdropTemplate\")"):format(v, ctx:GlobalName(node), parent))
+    ctx:Line(v .. ":SetBackdrop({ bgFile = \"Interface\\\\Buttons\\\\WHITE8X8\", edgeFile = \"Interface\\\\Buttons\\\\WHITE8X8\", edgeSize = 1 })")
+    ctx:Line(v .. ":SetBackdropColor(0, 0, 0, 1)")
+    ctx:Line(v .. ".swatch = " .. v .. ":CreateTexture(nil, \"ARTWORK\")")
+    ctx:Line(v .. ".swatch:SetPoint(\"TOPLEFT\", 3, -3)")
+    ctx:Line(v .. ".swatch:SetPoint(\"BOTTOMRIGHT\", -3, 3)")
+    ctx:Line(v .. ".label = " .. v .. ":CreateFontString(nil, \"OVERLAY\", \"GameFontHighlight\")")
+    ctx:Line(v .. ".label:SetPoint(\"LEFT\", " .. v .. ", \"RIGHT\", 6, 0)")
+    ctx:Line(v .. ".label:SetText(" .. Quote(P(node, "text")) .. ")")
+    ctx:Line(("%s.color = { %s, %s, %s }"):format(v, N(c[1]), N(c[2]), N(c[3])))
+    ctx:Line(("%s.hex = %s"):format(v, Quote(Hex(c))))
+    ctx:Line(v .. ".swatch:SetColorTexture(" .. v .. ".color[1], " .. v .. ".color[2], " .. v .. ".color[3])")
+    ctx:Line(v .. ":SetScript(\"OnClick\", function(self)")
+    ctx:Line("  ColorPickerFrame:SetupColorPickerAndShow({ r = self.color[1], g = self.color[2], b = self.color[3],")
+    ctx:Line("    swatchFunc = function()")
+    ctx:Line("      local r, g, b = ColorPickerFrame:GetColorRGB()")
+    ctx:Line("      self.color = { r, g, b }")
+    ctx:Line("      self.swatch:SetColorTexture(r, g, b)")
+    ctx:Line("      self.hex = (\"%02x%02x%02x\"):format(r * 255, g * 255, b * 255)")
+    ctx:Line("      if self.OnPick then self.OnPick(self.hex) end")
+    ctx:Line("    end,")
+    ctx:Line("    cancelFunc = function() end })")
+    ctx:Line("end)")
+    EmitTooltip(ctx, v, node)
+  end,
+})
+
+------------------------------------------------------------------------
+-- Radio group: one of several options (round buttons, one under the other)
+------------------------------------------------------------------------
+Define({
+  key = "RadioGroup", label = "Radio group", icon = "Interface\\Icons\\INV_Misc_Orb_01", w = 160, h = 64,
+  tip = "One of several options, round buttons under each other. Write the options with commas between them.",
+  props = {
+    { key = "options", label = "Options", kind = "list", default = "Small, Medium, Large" },
+    { key = "selected", label = "Picked", kind = "number", default = 1, tip = "Which one starts picked (1 = the first)." },
+    TOOLTIP_PROP,
+  },
+  build = function(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f.buttons = {}
+    return f
+  end,
+  apply = function(f, node)
+    local list = SplitList(P(node, "options"))
+    local sel = math.max(1, math.min(#list, P(node, "selected") or 1))
+    for i, text in ipairs(list) do
+      local b = f.buttons[i]
+      if not b then
+        b = CreateFrame("CheckButton", nil, f, "UIRadioButtonTemplate")
+        b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        b.label:SetPoint("LEFT", b, "RIGHT", 4, 0)
+        b:SetScript("OnClick", function(self)
+          for _, o in ipairs(f.buttons) do o:SetChecked(o == self) end
+          f.picked = self.label:GetText()
+          if TestMode() and f.fsNode then TestSay("picked " .. tostring(f.picked)); LogicFire("changed", f.fsNode.id) end
+        end)
+        f.buttons[i] = b
+      end
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", 0, -(i - 1) * 20)
+      b.label:SetText(text)
+      b:SetChecked(i == sel)
+      b:Show()
+    end
+    for i = #list + 1, #f.buttons do f.buttons[i]:Hide() end
+    f.picked = list[sel] or ""
+  end,
+  emit = function(ctx, node, v, parent)
+    local list = SplitList(P(node, "options"))
+    local q = {}
+    for _, s in ipairs(list) do q[#q + 1] = Quote(s) end
+    local sel = math.max(1, math.min(#list, P(node, "selected") or 1))
+    ctx:Line(("local %s = CreateFrame(\"Frame\", %s, %s)"):format(v, ctx:GlobalName(node), parent))
+    ctx:Line(v .. ".options = { " .. table.concat(q, ", ") .. " }")
+    ctx:Line(v .. ".buttons = {}")
+    ctx:Line("for i, text in ipairs(" .. v .. ".options) do")
+    ctx:Line("  local b = CreateFrame(\"CheckButton\", nil, " .. v .. ", \"UIRadioButtonTemplate\")")
+    ctx:Line("  b:SetPoint(\"TOPLEFT\", 0, -(i - 1) * 20)")
+    ctx:Line("  b.label = b:CreateFontString(nil, \"OVERLAY\", \"GameFontHighlight\")")
+    ctx:Line("  b.label:SetPoint(\"LEFT\", b, \"RIGHT\", 4, 0)")
+    ctx:Line("  b.label:SetText(text)")
+    ctx:Line("  b:SetScript(\"OnClick\", function()")
+    ctx:Line("    for j, other in ipairs(" .. v .. ".buttons) do other:SetChecked(j == i) end")
+    ctx:Line("    " .. v .. ".picked = text")
+    ctx:Line("    if " .. v .. ".OnPick then " .. v .. ".OnPick(text, i) end")
+    ctx:Line("  end)")
+    ctx:Line("  " .. v .. ".buttons[i] = b")
+    ctx:Line("end")
+    ctx:Line(v .. ".buttons[" .. sel .. "]:SetChecked(true)")
+    ctx:Line(v .. ".picked = " .. v .. ".options[" .. sel .. "]")
+    EmitTooltip(ctx, v, node)
+  end,
+})
+
+------------------------------------------------------------------------
+-- Text area: a text box for several lines, scrolling
+------------------------------------------------------------------------
+Define({
+  key = "TextArea", label = "Text area", icon = "Interface\\Icons\\INV_Misc_Note_06", w = 220, h = 90,
+  tip = "A text box for several lines (notes, a message, a list). It scrolls when the text gets long.",
+  props = {
+    { key = "text", label = "Starting text", kind = "text", default = "" },
+    TOOLTIP_PROP,
+  },
+  build = function(parent)
+    local f = CreateFrame("Frame", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    ApplyBackdrop(f, "tooltip", { 0, 0, 0, 0.6 }, { 0.5, 0.5, 0.55, 1 })
+    f.scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+    f.scroll:SetPoint("TOPLEFT", 6, -6)
+    f.scroll:SetPoint("BOTTOMRIGHT", -26, 6)
+    f.edit = CreateFrame("EditBox", nil, f.scroll)
+    f.edit:SetMultiLine(true)
+    f.edit:SetAutoFocus(false)
+    f.edit:SetFontObject("ChatFontNormal")
+    f.edit:SetWidth(180)
+    f.edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    f.edit:SetScript("OnEditFocusLost", function(self)
+      if TestMode() and f.fsNode then TestSay("typed: " .. (self:GetText() or "")); LogicFire("changed", f.fsNode.id) end
+    end)
+    f.scroll:SetScrollChild(f.edit)
+    Tip(f)
+    return f
+  end,
+  apply = function(f, node)
+    f.edit:SetWidth(math.max(20, (node.w or 220) - 34))
+    f.edit:SetText(P(node, "text") or "")
+  end,
+  emit = function(ctx, node, v, parent)
+    ctx:Line(("local %s = CreateFrame(\"Frame\", %s, %s, \"BackdropTemplate\")"):format(v, ctx:GlobalName(node), parent))
+    ctx:Line(v .. ":SetBackdrop({ bgFile = \"Interface\\\\Buttons\\\\WHITE8X8\", edgeFile = \"Interface\\\\Tooltips\\\\UI-Tooltip-Border\", edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })")
+    ctx:Line(v .. ":SetBackdropColor(0, 0, 0, 0.6)")
+    ctx:Line(v .. ".scroll = CreateFrame(\"ScrollFrame\", nil, " .. v .. ", \"UIPanelScrollFrameTemplate\")")
+    ctx:Line(v .. ".scroll:SetPoint(\"TOPLEFT\", 6, -6)")
+    ctx:Line(v .. ".scroll:SetPoint(\"BOTTOMRIGHT\", -26, 6)")
+    ctx:Line(v .. ".edit = CreateFrame(\"EditBox\", nil, " .. v .. ".scroll)")
+    ctx:Line(v .. ".edit:SetMultiLine(true)")
+    ctx:Line(v .. ".edit:SetAutoFocus(false)")
+    ctx:Line(v .. ".edit:SetFontObject(\"ChatFontNormal\")")
+    ctx:Line(v .. ".edit:SetWidth(" .. math.max(20, Round((node.w or 220) - 34)) .. ")")
+    ctx:Line(v .. ".edit:SetScript(\"OnEscapePressed\", function(self) self:ClearFocus() end)")
+    ctx:Line(v .. ".scroll:SetScrollChild(" .. v .. ".edit)")
+    if (P(node, "text") or "") ~= "" then ctx:Line(v .. ".edit:SetText(" .. Quote(P(node, "text")) .. ")") end
+    EmitTooltip(ctx, v, node)
+  end,
+})
+
+------------------------------------------------------------------------
+-- Item slot: an item's icon by its ID, with the item's tooltip
+------------------------------------------------------------------------
+local function ItemIcon(id)
+  local tex = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)) or (GetItemIcon and GetItemIcon(id))
+  return tex or "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+Define({
+  key = "ItemSlot", label = "Item slot", icon = "Interface\\Icons\\INV_Misc_Bag_08", w = 37, h = 37,
+  tip = "An item's icon (by its item ID) with the item's own tooltip when you point at it. Its value is the item's name.",
+  props = {
+    { key = "item", label = "Item ID", kind = "number", default = 6948, tip = "The item's ID (on Wowhead in the address). 6948 is the Hearthstone." },
+    { key = "count", label = "Show how many", kind = "bool", default = false, tip = "How many you have, in the corner." },
+  },
+  build = function(parent)
+    local f = CreateFrame("Button", nil, parent)
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    f.icon:SetAllPoints()
+    f.border = f:CreateTexture(nil, "OVERLAY")
+    f.border:SetPoint("TOPLEFT", -1, 1)
+    f.border:SetPoint("BOTTOMRIGHT", 1, -1)
+    f.border:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+    f.border:SetTexCoord(0.2, 0.8, 0.2, 0.8)
+    f.countText = f:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    f.countText:SetPoint("BOTTOMRIGHT", -2, 2)
+    local hl = f:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.2)
+    f:SetScript("OnEnter", function(self)
+      if not (TestMode() and self.itemID) then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      if GameTooltip.SetItemByID then GameTooltip:SetItemByID(self.itemID) end
+      GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f:SetScript("OnClick", function(self) if TestMode() and self.fsNode then LogicFire("click", self.fsNode.id) end end)
+    return f
+  end,
+  apply = function(f, node)
+    f.itemID = tonumber(P(node, "item")) or 6948
+    f.icon:SetTexture(ItemIcon(f.itemID))
+    f.countText:SetShown(P(node, "count") and true or false)
+    f.countText:SetText(GetItemCount and GetItemCount(f.itemID) or "")
+  end,
+  emit = function(ctx, node, v, parent)
+    local id = tonumber(P(node, "item")) or 6948
+    ctx:Line(("local %s = CreateFrame(\"Button\", %s, %s)"):format(v, ctx:GlobalName(node), parent))
+    ctx:Line(v .. ".itemID = " .. id)
+    ctx:Line(v .. ".icon = " .. v .. ":CreateTexture(nil, \"ARTWORK\")")
+    ctx:Line(v .. ".icon:SetAllPoints()")
+    ctx:Line(v .. ".icon:SetTexture(C_Item.GetItemIconByID(" .. id .. "))")
+    ctx:Line(v .. ":SetHighlightTexture(\"Interface\\\\Buttons\\\\ButtonHilight-Square\", \"ADD\")")
+    if P(node, "count") then
+      ctx:Line(v .. ".countText = " .. v .. ":CreateFontString(nil, \"OVERLAY\", \"NumberFontNormal\")")
+      ctx:Line(v .. ".countText:SetPoint(\"BOTTOMRIGHT\", -2, 2)")
+      ctx:Line(v .. ".countText:SetText(GetItemCount(" .. id .. "))")
+    end
+    ctx:Line(v .. ":SetScript(\"OnEnter\", function(self)")
+    ctx:Line("  GameTooltip:SetOwner(self, \"ANCHOR_RIGHT\")")
+    ctx:Line("  GameTooltip:SetItemByID(self.itemID)")
+    ctx:Line("  GameTooltip:Show()")
+    ctx:Line("end)")
+    ctx:Line(v .. ":SetScript(\"OnLeave\", GameTooltip_Hide)")
+  end,
+})
+
+------------------------------------------------------------------------
+-- Model: a character in 3D (you, your target...)
+------------------------------------------------------------------------
+Define({
+  key = "Model", label = "Model", icon = "Interface\\Icons\\Achievement_Character_Human_Male", w = 160, h = 200,
+  tip = "A character in 3D: you, your target, your pet... (a unit name like player or target).",
+  props = {
+    { key = "unit", label = "Unit", kind = "text", default = "player", tip = "player, target, pet, focus, party1..." },
+    { key = "facing", label = "Turned (degrees)", kind = "number", default = 0 },
+  },
+  build = function(parent)
+    local ok, f = pcall(CreateFrame, "PlayerModel", nil, parent)
+    if not ok or not f then f = CreateFrame("Frame", nil, parent) end
+    return f
+  end,
+  apply = function(f, node)
+    if f.SetUnit then pcall(f.SetUnit, f, P(node, "unit") or "player") end
+    if f.SetFacing then pcall(f.SetFacing, f, math.rad(tonumber(P(node, "facing")) or 0)) end
+  end,
+  emit = function(ctx, node, v, parent)
+    ctx:Line(("local %s = CreateFrame(\"PlayerModel\", %s, %s)"):format(v, ctx:GlobalName(node), parent))
+    ctx:Line(v .. ":SetUnit(" .. Quote(P(node, "unit") or "player") .. ")")
+    local face = tonumber(P(node, "facing")) or 0
+    if face ~= 0 then ctx:Line(v .. ":SetFacing(math.rad(" .. N(face) .. "))") end
+  end,
+})
+
+------------------------------------------------------------------------
+-- Paperdoll: the gear slots around a 3D model, like the character sheet
+------------------------------------------------------------------------
+local DOLL_LEFT = { 1, 2, 3, 15, 5, 4, 19, 9 }     -- head, neck, shoulder, back, chest, shirt, tabard, wrist
+local DOLL_RIGHT = { 10, 6, 7, 8, 11, 12, 13, 14 } -- hands, waist, legs, feet, rings, trinkets
+local DOLL_BOTTOM = { 16, 17, 18 }                 -- main hand, off hand, ranged
+local EMPTY_SLOT = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
+local function DollSize(node) return math.max(16, math.min(40, tonumber(P(node, "slot")) or 30)) end
+Define({
+  key = "PaperDoll", label = "Paperdoll", icon = "Interface\\Icons\\INV_Chest_Plate06", w = 240, h = 300,
+  tip = "The character sheet's gear slots around a 3D model: what's equipped, with each item's tooltip when you point at it.",
+  props = {
+    { key = "unit", label = "Unit", kind = "text", default = "player", tip = "player (or target / party1 when you can see their gear)." },
+    { key = "slot", label = "Slot size", kind = "number", default = 30 },
+    { key = "model", label = "Show the model", kind = "bool", default = true },
+  },
+  build = function(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f.slots = {}
+    local ok, m = pcall(CreateFrame, "PlayerModel", nil, f)
+    f.model = ok and m or CreateFrame("Frame", nil, f)
+    local all = {}
+    for _, id in ipairs(DOLL_LEFT) do all[#all + 1] = id end
+    for _, id in ipairs(DOLL_RIGHT) do all[#all + 1] = id end
+    for _, id in ipairs(DOLL_BOTTOM) do all[#all + 1] = id end
+    for _, id in ipairs(all) do
+      local b = CreateFrame("Button", nil, f)
+      b.icon = b:CreateTexture(nil, "ARTWORK")
+      b.icon:SetAllPoints()
+      b.slotID = id
+      b:SetScript("OnEnter", function(self)
+        if not TestMode() then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if GameTooltip.SetInventoryItem then GameTooltip:SetInventoryItem(f.unit or "player", self.slotID) end
+        GameTooltip:Show()
+      end)
+      b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+      f.slots[id] = b
+    end
+    return f
+  end,
+  apply = function(f, node)
+    local s = DollSize(node)
+    local w, h = node.w or 240, node.h or 300
+    f.unit = P(node, "unit") or "player"
+    for i, id in ipairs(DOLL_LEFT) do local b = f.slots[id]; b:ClearAllPoints(); b:SetSize(s, s); b:SetPoint("TOPLEFT", 0, -(i - 1) * (s + 2)) end
+    for i, id in ipairs(DOLL_RIGHT) do local b = f.slots[id]; b:ClearAllPoints(); b:SetSize(s, s); b:SetPoint("TOPRIGHT", 0, -(i - 1) * (s + 2)) end
+    for i, id in ipairs(DOLL_BOTTOM) do
+      local b = f.slots[id]
+      b:ClearAllPoints()
+      b:SetSize(s, s)
+      b:SetPoint("BOTTOM", (i - 2) * (s + 4), 0)
+    end
+    for id, b in pairs(f.slots) do
+      local tex = GetInventoryItemTexture and GetInventoryItemTexture(f.unit, id)
+      b.icon:SetTexture(tex or EMPTY_SLOT)
+    end
+    f.model:ClearAllPoints()
+    f.model:SetPoint("TOPLEFT", s + 6, 0)
+    f.model:SetPoint("BOTTOMRIGHT", -(s + 6), s + 6)
+    f.model:SetShown(P(node, "model") and true or false)
+    if f.model.SetUnit then pcall(f.model.SetUnit, f.model, f.unit) end
+  end,
+  emit = function(ctx, node, v, parent)
+    local s = DollSize(node)
+    ctx:Line(("local %s = CreateFrame(\"Frame\", %s, %s)"):format(v, ctx:GlobalName(node), parent))
+    ctx:Line(v .. ".unit = " .. Quote(P(node, "unit") or "player"))
+    if P(node, "model") then
+      ctx:Line(v .. ".model = CreateFrame(\"PlayerModel\", nil, " .. v .. ")")
+      ctx:Line(v .. ".model:SetPoint(\"TOPLEFT\", " .. (s + 6) .. ", 0)")
+      ctx:Line(v .. ".model:SetPoint(\"BOTTOMRIGHT\", -" .. (s + 6) .. ", " .. (s + 6) .. ")")
+      ctx:Line(v .. ".model:SetUnit(" .. v .. ".unit)")
+    end
+    ctx:Line(v .. ".slots = {}")
+    ctx:Line("-- the gear slots: left column, right column, weapons at the bottom")
+    ctx:Line("local function MakeSlot(id, point, x, y)")
+    ctx:Line("  local b = CreateFrame(\"Button\", nil, " .. v .. ")")
+    ctx:Line("  b:SetSize(" .. s .. ", " .. s .. ")")
+    ctx:Line("  b:SetPoint(point, x, y)")
+    ctx:Line("  b.icon = b:CreateTexture(nil, \"ARTWORK\")")
+    ctx:Line("  b.icon:SetAllPoints()")
+    ctx:Line("  b.icon:SetTexture(GetInventoryItemTexture(" .. v .. ".unit, id) or \"Interface\\\\PaperDoll\\\\UI-Backpack-EmptySlot\")")
+    ctx:Line("  b:SetScript(\"OnEnter\", function(self)")
+    ctx:Line("    GameTooltip:SetOwner(self, \"ANCHOR_RIGHT\")")
+    ctx:Line("    GameTooltip:SetInventoryItem(" .. v .. ".unit, id)")
+    ctx:Line("    GameTooltip:Show()")
+    ctx:Line("  end)")
+    ctx:Line("  b:SetScript(\"OnLeave\", GameTooltip_Hide)")
+    ctx:Line("  " .. v .. ".slots[id] = b")
+    ctx:Line("end")
+    ctx:Line("for i, id in ipairs({ 1, 2, 3, 15, 5, 4, 19, 9 }) do MakeSlot(id, \"TOPLEFT\", 0, -(i - 1) * " .. (s + 2) .. ") end")
+    ctx:Line("for i, id in ipairs({ 10, 6, 7, 8, 11, 12, 13, 14 }) do MakeSlot(id, \"TOPRIGHT\", 0, -(i - 1) * " .. (s + 2) .. ") end")
+    ctx:Line("for i, id in ipairs({ 16, 17, 18 }) do MakeSlot(id, \"BOTTOM\", (i - 2) * " .. (s + 4) .. ", 0) end")
+  end,
+})
+
 EXPORT_HELPERS = {
   ListPick = table.concat({
     "-- A scroll list's rows can be clicked: the row lights up, list.picked is its text, list.OnPick(text, row) runs",

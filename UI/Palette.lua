@@ -113,8 +113,8 @@ end
 -- The element groups (anything not listed goes under More)
 local GROUPS = {
   { title = "Containers", types = { "Window", "Frame", "Tabs", "ScrollFrame" } },
-  { title = "Controls", types = { "Button", "Checkbox", "Slider", "Dropdown", "EditBox" } },
-  { title = "Display", types = { "Label", "Texture", "StatusBar", "Line" } },
+  { title = "Controls", types = { "Button", "Checkbox", "Slider", "Dropdown", "EditBox", "RadioGroup", "ColorSwatch", "TextArea" } },
+  { title = "Display", types = { "Label", "Texture", "StatusBar", "Line", "ItemSlot", "Model", "PaperDoll" } },
 }
 local TILE_W, TILE_H, COLS = 100, 76, 2
 
@@ -134,6 +134,10 @@ local MINI = {
   Dropdown = { 84, 22, { options = "Pick one" } },
   ScrollFrame = { 84, 40, { inner = 120 } },
   Tabs = { 88, 46, { tabs = "A, B" } },
+  ColorSwatch = { 22, 22, { text = "Color" } },
+  RadioGroup = { 70, 40, { options = "One, Two" } },
+  TextArea = { 84, 40, { text = "Notes..." } },
+  ItemSlot = { 32, 32, {} },
 }
 
 local function MiniPreview(b, key)
@@ -148,7 +152,7 @@ local function MiniPreview(b, key)
   if not (ok and f) then holder:Hide() return false end
   if f.SetSize then f:SetSize(m[1], m[2]) end
   if f.ClearAllPoints then f:ClearAllPoints() end
-  f:SetPoint("CENTER", holder, "CENTER", key == "Checkbox" and -16 or 0, key == "Slider" and -2 or 0)
+  f:SetPoint("CENTER", holder, "CENTER", (key == "Checkbox" or key == "ColorSwatch") and -16 or (key == "RadioGroup" and -10 or 0), key == "Slider" and -2 or 0)
   pcall(TYPES[key].apply, f, node)
   if f.SetSize then f:SetSize(m[1], m[2]) end
   if SetMouseDeep and f.EnableMouse then SetMouseDeep(f, false) end
@@ -331,6 +335,11 @@ function BuildPalette()
   for _, grp in ipairs(GROUPS) do p.heads[grp.title] = Head(content, grp.title) end
   p.heads.More = Head(content, "More")
   p.heads.Pieces = Head(content, "Ready-made")
+  p.heads.Mine = Head(content, "My pieces")
+  p.mineRows = {}
+  p.mineNone = content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  p.mineNone:SetText("Pick something, then Style > Save it as a piece.")
+  p.mineNone:Hide()
   local listed = {}
   for _, grp in ipairs(GROUPS) do for _, k in ipairs(grp.types) do listed[k] = grp.title end end
   for _, key in ipairs(TYPE_ORDER) do
@@ -364,9 +373,35 @@ function BuildPalette()
     for _, grp in ipairs(GROUPS) do order[#order + 1] = grp.title end
     order[#order + 1] = "More"
     order[#order + 1] = "Pieces"
+    order[#order + 1] = "Mine"
     for _, gname in ipairs(order) do
       local shown = {}
-      for _, r in ipairs(p.rows) do
+      -- your own pieces (made fresh each time: they change)
+      if gname == "Mine" then
+        local names = PieceNames()
+        for i, name in ipairs(names) do
+          local info = PieceInfo(name)
+          local r = p.mineRows[i]
+          if not r then
+            r = PieceRow(content, { key = name, label = name, icon = info.icon, tip = "" })
+            r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            r:SetScript("OnClick", function(self, mouse)
+              if mouse == "RightButton" then
+                ShowMenu(self, { { title = true, text = self.key }, { text = "|cffff6060Delete this piece|r", func = function() DeletePiece(self.key) end } })
+              else Safely("add piece", AddPiece, self.key) end
+            end)
+            p.mineRows[i] = r
+          end
+          r.key, r.label, r.group = name, name, "Mine"
+          r.icon:SetTexture(info.icon)
+          r.text:SetText(name)
+          r.sub:SetText((info.count or 1) .. (info.count == 1 and " element" or " elements") .. " (and what's inside)")
+          r.mine = true
+        end
+        for i = #names + 1, #p.mineRows do p.mineRows[i]:Hide(); p.mineRows[i].group = nil end
+      end
+      local pool = gname == "Mine" and p.mineRows or p.rows
+      for _, r in ipairs(pool) do
         if r.group == gname then
           -- (a search finds everything, Simple or not)
           local ok = (q ~= "" or r.simple or not simple) and (q == "" or FuzzyScore(r.label, q))
@@ -382,7 +417,7 @@ function BuildPalette()
         h:ClearAllPoints()
         h:SetPoint("TOPLEFT", 2, -y)
         y = y + 18
-        if gname == "Pieces" then
+        if gname == "Pieces" or gname == "Mine" then
           for _, r in ipairs(shown) do
             r:ClearAllPoints()
             r:SetPoint("TOPLEFT", 0, -y)
@@ -413,7 +448,7 @@ end
 
 -- Simple / Advanced switched in Settings, or the picked element changed: show the matching rows
 OnChanged(function(what)
-  if (what == "settings" or what == "select" or what == "design") and palette and palette:IsShown() then palette.Refresh() end
+  if (what == "settings" or what == "select" or what == "design" or what == "library") and palette and palette:IsShown() then palette.Refresh() end
 end)
 
 function PaletteRow(kind, key)

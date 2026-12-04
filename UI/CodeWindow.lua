@@ -90,17 +90,25 @@ local function Refresh(w)
   -- codes make it about three times the code's length)
   if Settings().codeColors ~= false then
     local colored = SplitLines(Colorize(text, result))
-    local before, k = 0, 0
+    -- each chunk sits right under the one before, as tall as it really drew (adding up guessed
+    -- wrapped lines made long code drift a line off the text)
+    local top, k = 0, 0
     for first = 1, #colored, CHUNK do
       k = k + 1
       local fs = ColoredChunk(w, k)
       local last = math.min(#colored, first + CHUNK - 1)
       fs:ClearAllPoints()
-      fs:SetPoint("TOPLEFT", w.box, "TOPLEFT", 0, -before * lh)
-      fs:SetPoint("TOPRIGHT", w.box, "TOPRIGHT", 0, -before * lh)
+      fs:SetPoint("TOPLEFT", w.box, "TOPLEFT", 0, -top)
+      fs:SetPoint("TOPRIGHT", w.box, "TOPRIGHT", 0, -top)
       fs:SetText(table.concat(colored, "\n", first, last))
+      local hgt = fs:GetStringHeight() or 0
+      if hgt <= 0 then
+        local n = 0
+        for i = first, last do n = n + (rows[i] or 1) end
+        hgt = n * lh
+      end
       fs:Show()
-      for i = first, last do before = before + (rows[i] or 1) end
+      top = top + hgt
     end
     for i = k + 1, #w.chunks do w.chunks[i]:Hide() end
     w.box:SetTextColor(0.42, 0.42, 0.46, 1)

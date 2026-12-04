@@ -164,6 +164,9 @@ local function Place(f, node, parentFrame)
     local i = node.inset or 0
     f:SetPoint("TOPLEFT", parentFrame, "TOPLEFT", i, -(node.insetTop or i))
     f:SetPoint("BOTTOMRIGHT", parentFrame, "BOTTOMRIGHT", -i, i)
+  elseif node.fillX or node.fillY then
+    if node.fillX then f:SetHeight(math.max(1, node.h or 1)) else f:SetWidth(math.max(1, node.w or 1)) end
+    for _, sp in ipairs(StretchPoints(node)) do f:SetPoint(sp[1], parentFrame, sp[2], sp[3], sp[4]) end
   else
     f:SetSize(math.max(1, node.w or 1), math.max(1, node.h or 1))
     local a = node.anchor
@@ -492,6 +495,18 @@ local function KeyDown(self, key)
   local function Pass() if not InCombatLockdown() then self:SetPropagateKeyboardInput(true) end end
   local function Eat() if not InCombatLockdown() then self:SetPropagateKeyboardInput(false) end end
   if InCombatLockdown() or not Settings().keys or TestMode() or (GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()) then return Pass() end
+  -- over the Logic window: Delete removes its picked box, Ctrl+Z / Ctrl+Y still work; nothing else
+  local lw = LogicFrame and LogicFrame()
+  if lw and lw:IsShown() and lw:IsMouseOver() then
+    if (key == "DELETE" or key == "BACKSPACE") and LogicPickedBox and LogicPickedBox() then
+      LogicDeleteBox(LogicPickedBox())
+      return Eat()
+    end
+    local ctrl = IsControlKeyDown()
+    if ctrl and key == "Z" then if IsShiftKeyDown() then Redo() else Undo() end return Eat() end
+    if ctrl and key == "Y" then Redo() return Eat() end
+    return Pass()
+  end
   if not MouseOverDesign() then return Pass() end
   local ctrl, shift = IsControlKeyDown(), IsShiftKeyDown()
   local step = shift and (Settings().gridSize or 16) or 1
