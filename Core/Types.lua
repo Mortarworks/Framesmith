@@ -548,10 +548,14 @@ Define({
     f.valueText:SetPoint("TOP", f, "BOTTOM", 0, -1)
     f:SetScript("OnValueChanged", function(self, value)
       self.valueText:SetText(Round(value))
-      if TestMode() then self.tested = value end
+      if TestMode() then
+        self.tested = value
+        -- live, like the exported OnValueChanged hook (a label showing {value} follows the knob)
+        if self.fsNode then LogicFire("changed", self.fsNode.id) end
+      end
     end)
     f:SetScript("OnMouseUp", function(self)
-      if TestMode() and self.tested then TestSay("slider: " .. Round(self.tested)); if self.fsNode then LogicFire("changed", self.fsNode.id) end end
+      if TestMode() and self.tested then TestSay("slider: " .. Round(self.tested)) end
     end)
     return f
   end,

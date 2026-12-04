@@ -39,8 +39,9 @@ K({ key = "slash", group = "When", label = "Slash command", event = true, text =
 K({ key = "show", group = "Do", label = "Show", element = ANY, color = { 0.25, 0.55, 0.9 } })
 K({ key = "hide", group = "Do", label = "Hide", element = ANY, color = { 0.25, 0.55, 0.9 } })
 K({ key = "toggle", group = "Do", label = "Show / hide", element = ANY, color = { 0.25, 0.55, 0.9 } })
-K({ key = "settext", group = "Do", label = "Set text", element = TEXTY, text = "New text", color = { 0.25, 0.55, 0.9 } })
-K({ key = "print", group = "Do", label = "Say in chat", text = "Hello!", color = { 0.25, 0.55, 0.9 } })
+local VALUE_TIP = "Put |cffffd100{value}|r in the text for the value that started it (a slider's number, what was typed, the dropdown pick, on / off), or |cffffd100{elementName}|r for any element's value by its name."
+K({ key = "settext", group = "Do", label = "Set text", element = TEXTY, text = "New text", color = { 0.25, 0.55, 0.9 }, tip = VALUE_TIP })
+K({ key = "print", group = "Do", label = "Say in chat", text = "Hello!", color = { 0.25, 0.55, 0.9 }, tip = VALUE_TIP })
 K({ key = "sound", group = "Do", label = "Play a sound", number = 856, color = { 0.25, 0.55, 0.9 },
   tip = "A sound kit ID (856 = a click, 8959 = raid warning, 12867 = the level-up fanfare)." })
 K({ key = "setvalue", group = "Do", label = "Set value", element = VALUED, number = 50, color = { 0.25, 0.55, 0.9 } })
@@ -170,8 +171,45 @@ end
 ------------------------------------------------------------------------
 local compile = loadstring or load
 
--- run a chain from box (following its cables); depth guards against loops
-function LogicRunFrom(g, box, depth)
+local function NumberText(v, step)
+  v = tonumber(v) or 0
+  step = tonumber(step) or 1
+  if step >= 1 and step == math.floor(step) then return tostring(math.floor(v + 0.5)) end
+  return (("%.2f"):format(v):gsub("0+$", ""):gsub("%.$", ""))
+end
+
+---An element's value as text, while testing (slider number, typed text, pick, on / off, label text)
+function LogicValueOf(node)
+  local f = node and WidgetOf(node.id)
+  if not f then return "" end
+  local t = node.type
+  if t == "Slider" then return NumberText(f:GetValue(), Prop(node, "step") or 1)
+  elseif t == "StatusBar" then return NumberText(f:GetValue(), 1)
+  elseif t == "Checkbox" then return f:GetChecked() and "on" or "off"
+  elseif t == "EditBox" then return f:GetText() or ""
+  elseif t == "Dropdown" then local v = rawget(f, "value") return v and v:GetText() or ""
+  else
+    local fs = rawget(f, "fs") or rawget(f, "label") or rawget(f, "titleText")
+    if fs and fs.GetText then return fs:GetText() or "" end
+    return f.GetText and f:GetText() or ""
+  end
+end
+
+local function NodeByName(name)
+  for _, n in pairs(project and project.nodes or {}) do if n.name == name then return n end end
+end
+
+---{value} = the element that started the chain, {name} = that element's value; others stay as typed
+function LogicFill(text, srcId)
+  return (tostring(text or ""):gsub("{([%w_]+)}", function(key)
+    local n = key == "value" and srcId and Node(srcId) or NodeByName(key)
+    if n then return LogicValueOf(n) end
+  end))
+end
+
+-- run a chain from box (following its cables); depth guards against loops; src = the element
+-- that started it (for {value})
+function LogicRunFrom(g, box, depth, src)
   depth = depth or 0
   if not box or depth > 60 then return end
   local k, v = box.kind, box.v
@@ -185,13 +223,13 @@ function LogicRunFrom(g, box, depth)
     LogicFire(f:IsShown() and "shown" or "hidden", el.id)
   elseif k == "settext" and f then
     local target = rawget(f, "fs") or rawget(f, "label") or rawget(f, "titleText") or f
-    if target.SetText then target:SetText(v.text or "") end
-  elseif k == "print" then Print("|cff40ff40[Test]|r " .. tostring(v.text or ""))
+    if target.SetText then target:SetText(LogicFill(v.text, src)) end
+  elseif k == "print" then Print("|cff40ff40[Test]|r " .. LogicFill(v.text, src))
   elseif k == "sound" then if PlaySound then pcall(PlaySound, tonumber(v.number) or 856) end
   elseif k == "setvalue" and f and f.SetValue then f:SetValue(tonumber(v.number) or 0)
   elseif k == "check" and f and f.SetChecked then f:SetChecked(v.bool and true or false)
   elseif k == "wait" then
-    C_Timer.After(math.max(0, tonumber(v.number) or 0), function() Safely("logic wait", LogicRunFrom, g, nextBox, depth + 1) end)
+    C_Timer.After(math.max(0, tonumber(v.number) or 0), function() Safely("logic wait", LogicRunFrom, g, nextBox, depth + 1, src) end)
     return
   elseif k == "code" then
     local fn, err = compile(v.code or "", "=logic")
@@ -201,9 +239,9 @@ function LogicRunFrom(g, box, depth)
     local yes
     if k == "ifchecked" then yes = f and f.GetChecked and f:GetChecked() and true or false
     else yes = f and f:IsShown() and true or false end
-    return LogicRunFrom(g, LogicNext(g, box.id, yes and "yes" or "no"), depth + 1)
+    return LogicRunFrom(g, LogicNext(g, box.id, yes and "yes" or "no"), depth + 1, src)
   end
-  return LogicRunFrom(g, nextBox, depth + 1)
+  return LogicRunFrom(g, nextBox, depth + 1, src)
 end
 
 ---Something happened in test mode: run every chain that starts there
@@ -212,7 +250,7 @@ function LogicFire(event, elementId)
   local g = project.graph
   for _, box in pairs(g.boxes) do
     if box.kind == event and (event == "load" or event == "slash" or box.v.element == elementId) then
-      Safely("logic " .. event, LogicRunFrom, g, LogicNext(g, box.id, "out"), 0)
+      Safely("logic " .. event, LogicRunFrom, g, LogicNext(g, box.id, "out"), 0, elementId)
     end
   end
 end
@@ -220,7 +258,42 @@ end
 ------------------------------------------------------------------------
 -- Export: plain Lua hooked onto the elements (called by the exporter once everything exists)
 ------------------------------------------------------------------------
-local function Statements(ctx, g, box, indent, depth, out)
+-- Lua that reads an element's value as text (the exported twin of LogicValueOf)
+local function ValueExpr(ctx, node)
+  local var = ctx:VarOf(node)
+  local t = node.type
+  if t == "Slider" then
+    local step = tonumber(Prop(node, "step")) or 1
+    if step >= 1 and step == math.floor(step) then return "math.floor(" .. var .. ":GetValue() + 0.5)" end
+    return "(\"%.2f\"):format(" .. var .. ":GetValue())"
+  elseif t == "StatusBar" then return "math.floor(" .. var .. ":GetValue() + 0.5)"
+  elseif t == "Checkbox" then return "(" .. var .. ":GetChecked() and \"on\" or \"off\")"
+  elseif t == "EditBox" then return var .. ":GetText()"
+  elseif t == "Dropdown" then return var .. ".value:GetText()"
+  elseif t == "Label" or t == "Button" then return var .. ":GetText()"
+  end
+  return "\"\""
+end
+
+---Text with {value} / {name} in it as a Lua expression ("Volume: " .. math.floor(volume:GetValue() + 0.5))
+local function TextExpr(ctx, text, src)
+  text = tostring(text or "")
+  local parts, pos = {}, 1
+  for s, key, e in text:gmatch("(){([%w_]+)}()") do
+    local n = key == "value" and src or NodeByName(key)
+    if n then
+      if s > pos then parts[#parts + 1] = Quote(text:sub(pos, s - 1)) end
+      local expr = ValueExpr(ctx, n)
+      parts[#parts + 1] = (expr:find("^%(") or expr:find(":GetText%(%)$")) and expr or ("tostring(" .. expr .. ")")
+      pos = e
+    end
+  end
+  if #parts == 0 then return Quote(text) end
+  if pos <= #text then parts[#parts + 1] = Quote(text:sub(pos)) end
+  return table.concat(parts, " .. ")
+end
+
+local function Statements(ctx, g, box, indent, depth, out, src)
   depth = depth or 0
   if not box or depth > 60 then return end
   local k, v = box.kind, box.v
@@ -233,30 +306,31 @@ local function Statements(ctx, g, box, indent, depth, out)
   elseif k == "hide" and var then L(var .. ":Hide()")
   elseif k == "toggle" and var then L(var .. ":SetShown(not " .. var .. ":IsShown())")
   elseif k == "settext" and var then
-    if el.type == "Checkbox" then L(var .. ".label:SetText(" .. Quote(v.text) .. ")")
+    local tx = TextExpr(ctx, v.text, src)
+    if el.type == "Checkbox" then L(var .. ".label:SetText(" .. tx .. ")")
     elseif el.type == "Window" then
-      L((Prop(el, "template") == "BasicFrameTemplateWithInset" and (var .. ".TitleText:SetText(") or (var .. ":SetTitle(")) .. Quote(v.text) .. ")")
-    else L(var .. ":SetText(" .. Quote(v.text) .. ")") end
-  elseif k == "print" then L("print(" .. Quote(v.text) .. ")")
+      L((Prop(el, "template") == "BasicFrameTemplateWithInset" and (var .. ".TitleText:SetText(") or (var .. ":SetTitle(")) .. tx .. ")")
+    else L(var .. ":SetText(" .. tx .. ")") end
+  elseif k == "print" then L("print(" .. TextExpr(ctx, v.text, src) .. ")")
   elseif k == "sound" then L("PlaySound(" .. (tonumber(v.number) or 856) .. ")")
   elseif k == "setvalue" and var then L(var .. ":SetValue(" .. (tonumber(v.number) or 0) .. ")")
   elseif k == "check" and var then L(var .. ":SetChecked(" .. tostring(v.bool and true or false) .. ")")
   elseif k == "wait" then
     L("C_Timer.After(" .. (tonumber(v.number) or 0) .. ", function()")
-    Statements(ctx, g, nextBox, indent + 1, depth + 1, out)
+    Statements(ctx, g, nextBox, indent + 1, depth + 1, out, src)
     L("end)")
     return
   elseif k == "code" then
     for line in ((v.code or "") .. "\n"):gmatch("([^\n]*)\n") do L(line) end
   elseif (k == "ifchecked" or k == "ifshown") and var then
     L("if " .. var .. (k == "ifchecked" and ":GetChecked()" or ":IsShown()") .. " then")
-    Statements(ctx, g, LogicNext(g, box.id, "yes"), indent + 1, depth + 1, out)
+    Statements(ctx, g, LogicNext(g, box.id, "yes"), indent + 1, depth + 1, out, src)
     local no = LogicNext(g, box.id, "no")
-    if no then L("else"); Statements(ctx, g, no, indent + 1, depth + 1, out) end
+    if no then L("else"); Statements(ctx, g, no, indent + 1, depth + 1, out, src) end
     L("end")
     return
   end
-  Statements(ctx, g, nextBox, indent, depth + 1, out)
+  Statements(ctx, g, nextBox, indent, depth + 1, out, src)
 end
 
 local HOOKS = { click = "OnClick", shown = "OnShow", hidden = "OnHide" }
@@ -276,8 +350,8 @@ function LogicLines(ctx, p)
     if k.event then
       local first = LogicNext(g, id, "out")
       local body = {}
-      Statements(ctx, g, first, 1, 0, body)
       local el = box.v.element and p.nodes[box.v.element]
+      Statements(ctx, g, first, 1, 0, body, el)
       local var = el and ctx:VarOf(el)
       if #body > 0 then
         if box.kind == "load" then
