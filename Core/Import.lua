@@ -73,7 +73,7 @@ local function CleanDesign(t)
         parent = type(n.parent) == "number" and n.parent or nil, children = children,
         tab = type(n.tab) == "number" and n.tab or nil,
         w = math.max(1, Num(n.w, 100)), h = math.max(1, Num(n.h, 40)),
-        fill = n.fill == true or nil, inset = Num(n.inset, nil),
+        fill = n.fill == true or nil, inset = Num(n.inset, nil), insetTop = Num(n.insetTop, nil),
         anchor = { point = VALID_POINT[a.point] and a.point or "CENTER", relPoint = VALID_POINT[a.relPoint] and a.relPoint or nil,
           rel = type(a.rel) == "number" and a.rel or nil, x = Num(a.x, 0), y = Num(a.y, 0) },
         strata = type(n.strata) == "string" and n.strata or nil, level = Num(n.level, nil),

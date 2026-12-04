@@ -63,6 +63,7 @@ TEMPLATES = {
       local w = Add("Window", parent, "listWindow", nil, nil, 280, 320, { title = "List" })
       Add("EditBox", w, "search", 18, -32, 244, 24)
       local s = Add("ScrollFrame", w, "rows", 10, -62, 260, 248, { inner = 400 })
+      s.fill, s.inset, s.insetTop = true, 10, 62 -- under the search box, follows the window's size
       for i = 1, 8 do
         Add("Label", s, "row" .. i, 6, -6 - (i - 1) * 22, 200, 20, { text = "Row " .. i, justifyH = "LEFT", font = "GameFontHighlight" })
       end
@@ -73,6 +74,8 @@ TEMPLATES = {
     make = function(parent)
       local w = Add("Window", parent, "tabbedWindow", nil, nil, 340, 260, { title = "My Addon" })
       local t = Add("Tabs", w, "pages", 10, -28, 320, 222, { tabs = "General, Options, About" })
+      -- fills the window under its title bar, so it follows when the window is resized
+      t.fill, t.inset, t.insetTop = true, 10, 28
       for i, text in ipairs({ "Things on the General page", "Options go here", "Made by you" }) do
         t.props.page = i
         local l = Add("Label", t, "pageText" .. i, 16, -16, 280, 20, { text = text, justifyH = "LEFT" })

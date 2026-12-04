@@ -73,9 +73,10 @@ function Ctx:Points(node, v)
   local parent = self:ParentExpr(node)
   if node.fill then
     local i = Round(node.inset or 0)
-    if i == 0 then self:Line(v .. ":SetAllPoints(" .. parent .. ")")
+    local top = Round(node.insetTop or i)
+    if i == 0 and top == 0 then self:Line(v .. ":SetAllPoints(" .. parent .. ")")
     else
-      self:Line(("%s:SetPoint(\"TOPLEFT\", %s, \"TOPLEFT\", %d, %d)"):format(v, parent, i, -i))
+      self:Line(("%s:SetPoint(\"TOPLEFT\", %s, \"TOPLEFT\", %d, %d)"):format(v, parent, i, -top))
       self:Line(("%s:SetPoint(\"BOTTOMRIGHT\", %s, \"BOTTOMRIGHT\", %d, %d)"):format(v, parent, -i, i))
     end
     return

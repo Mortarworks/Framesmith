@@ -86,6 +86,8 @@ local function Build()
     "Line up edges or centers, spread out with even gaps, same size. Ctrl-click elements to pick more than one."), 70, 10)
   b.test = Add(SmallButton(b, "|cff40ff40Test|r", 60, function() EnterTestMode() end, "Test",
     "Try your design for real: buttons click, tabs switch, windows drag. Escape comes back."), 60, 2)
+  b.clean = Add(SmallButton(b, "Hide UI", 64, function() EnterCleanView() end, "Hide game UI",
+    "Hides the game's UI (bars, minimap, chat, these panels) and leaves only your design on screen, for a clean look or a screenshot. Escape brings it all back."), 64, 2)
   b.export = Add(SmallButton(b, "Export", 64, function() ShowExport() end, "Export",
     "Your design as Lua code, as a whole starter addon, or as a design string to share."), 64, 2)
   b.import = Add(SmallButton(b, "Import", 64, function() ShowImport() end, "Import",

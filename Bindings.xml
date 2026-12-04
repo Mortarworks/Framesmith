@@ -7,6 +7,9 @@
   <Binding name="FRAMESMITH_TEST" category="ADDONS">
     FramesmithToggleTest()
   </Binding>
+  <Binding name="FRAMESMITH_CLEAN" category="ADDONS">
+    FramesmithToggleClean()
+  </Binding>
   <Binding name="FRAMESMITH_PROJECTS" category="ADDONS">
     FramesmithToggleProjects()
   </Binding>

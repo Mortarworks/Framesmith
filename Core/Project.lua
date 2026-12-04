@@ -379,7 +379,7 @@ function RectOf(node)
   if pl then
     if node.fill then
       local i = node.inset or 0
-      l, r, t, b = pl + i, pr - i, pt - i, pb + i
+      l, r, t, b = pl + i, pr - i, pt - (node.insetTop or i), pb + i
     else
       local a = node.anchor
       local rl, rr, rt, rb = pl, pr, pt, pb
@@ -446,9 +446,25 @@ function SnapValue(v)
   return math.floor(v / g + 0.5) * g
 end
 
--- The grid lines on screen start at the screen's left edge and its top edge
-function SnapX(x) return SnapValue(x) end
-function SnapY(y) local _, h = ScreenSize() return h - SnapValue(h - y) end
+-- The grid lines on screen go out from the middle of the screen (the center lines are grid
+-- lines too), so it works the same on any screen shape: 16:9, 16:10, ultrawide.
+function GridCenter() local w, h = ScreenSize() return w / 2, h / 2 end
+function SnapX(x) local cx = GridCenter() return cx + SnapValue(x - cx) end
+function SnapY(y) local _, cy = GridCenter() return cy + SnapValue(y - cy) end
+
+---While moving: if the element's middle is close to its frame's middle (the screen's middle for
+---elements on the screen), it lands exactly centered. Returns the new left/top or nil.
+function SnapCenter(node, l, t, w, h)
+  if not Settings().snap then return nil, nil end
+  local pl, pr, pt, pb = ContentRectOf(ParentOf(node))
+  if not pl then return nil, nil end
+  local g = math.max(4, Settings().gridSize or 16) / 2
+  local mx, my = (pl + pr) / 2, (pt + pb) / 2
+  local nl, nt
+  if math.abs(l + w / 2 - mx) <= g then nl = mx - w / 2 end
+  if math.abs(t - h / 2 - my) <= g then nt = my + h / 2 end
+  return nl, nt
+end
 
 ---Move node so its top-left corner sits on the nearest grid crossing (snap on)
 function SnapToGrid(node)

@@ -15,6 +15,8 @@ By Natop (generalwrex). MIT license.
 - **Editing:** undo / redo, copy / paste / duplicate, Ctrl-click to pick several, line up edges and centers, even gaps, same size, arrow-key nudge (Shift = a grid step).
 - **Properties:** text, fonts, colors (our own color picker with how-solid), pictures (icon picker with search, or any path / file ID), what a button does (say, close its window, show / hide the next element), tooltips, layer, start hidden.
 - **Test mode:** the handles and panels step aside and your design works for real. Escape brings everything back exactly as you designed it.
+- **Hide game UI** (`/fsm hide` or the toolbar's Hide UI): the game's bars, minimap and chat go away and only your design stays on screen, for a clean look or a screenshot. Escape brings it back, and so does combat.
+- **Centering:** the grid goes out from the middle of the screen, so the center lines are grid lines on any screen shape. Drag something near the middle of its frame and it lands exactly centered, or press **Center** under the anchors.
 - **Export:** clean, commented Lua (one `Create...()` function, or plain lines), a whole starter addon (`.toc` + `.lua` with a slash command), or a one-line design string to share. Text with quotes or new lines is always escaped right.
 - **Import:** paste exported code (the design sits in a comment at the bottom) or a design string. It's read as plain table text; nothing in it ever runs.
 - **Code window** (`/fsm code`): a Lua editor with colors and line numbers. It compiles your code as you type (nothing runs) and lints it: globals you set by accident, names the game doesn't have, unused locals, frames never placed. **Run** runs it on purpose and shows the error line.
@@ -28,7 +30,7 @@ By Natop (generalwrex). MIT license.
 
 ## Commands
 
-`/fsm` (or `/framesmith`) starts and stops designing. `/fsm help` lists the rest: `test`, `projects`, `new`, `open`, `add`, `template`, `export`, `import`, `code`, `toc`, `logic`, `undo`, `redo`, `grid`, `panels`, `tour`, `setup`, `options`, `bug`, `about`. There's also a minimap button. Key bindings (design, test mode, projects) are under Key Bindings > AddOns > Framesmith.
+`/fsm` (or `/framesmith`) starts and stops designing. `/fsm help` lists the rest: `test`, `hide`, `projects`, `new`, `open`, `add`, `template`, `export`, `import`, `code`, `toc`, `logic`, `undo`, `redo`, `grid`, `panels`, `tour`, `setup`, `options`, `bug`, `about`. There's also a minimap button. Key bindings (design, test mode, hide game UI, projects) are under Key Bindings > AddOns > Framesmith.
 
 ## Framesmith Companion (Windows)
 

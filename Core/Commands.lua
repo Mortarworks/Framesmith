@@ -7,6 +7,7 @@ local ADDON, ns = ...; ns.env = ns.env or setmetatable({ ADDON = ADDON, ns = ns 
 local HELP = {
   "/fsm  design (start or stop)",
   "/fsm test  test mode: your design works for real (Escape comes back)",
+  "/fsm hide  hide the game's UI, only your design stays (Escape brings it back)",
   "/fsm projects  your designs: open, new, copy, rename, delete",
   "/fsm new <name>  a new blank project",
   "/fsm open <name>  open a project (part of the name is enough)",
@@ -61,6 +62,7 @@ function RunCommand(msg)
   cmd = (cmd or ""):lower()
   if cmd == "" or cmd == "design" then OpenFramesmith()
   elseif cmd == "test" then ToggleTestMode()
+  elseif cmd == "hide" or cmd == "clean" then ToggleCleanView()
   elseif cmd == "projects" or cmd == "project" then ToggleProjects()
   elseif cmd == "new" then
     CreateProject(rest ~= "" and rest or "My Design")
@@ -122,8 +124,10 @@ _G.BINDING_HEADER_FRAMESMITH = "Framesmith"
 _G.BINDING_NAME_FRAMESMITH_DESIGN = "Design (start or stop)"
 _G.BINDING_NAME_FRAMESMITH_TEST = "Test mode (start or stop)"
 _G.BINDING_NAME_FRAMESMITH_PROJECTS = "Projects"
+_G.BINDING_NAME_FRAMESMITH_CLEAN = "Hide game UI (only your design shows)"
 _G.FramesmithToggleDesign = function() Safely("design", OpenFramesmith) end
 _G.FramesmithToggleTest = function() Safely("test", ToggleTestMode) end
+_G.FramesmithToggleClean = function() Safely("clean view", ToggleCleanView) end
 _G.FramesmithToggleProjects = function() Safely("projects", ToggleProjects) end
 
 ns.stamps = ns.stamps or {}

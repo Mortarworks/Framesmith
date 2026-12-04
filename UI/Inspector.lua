@@ -45,6 +45,14 @@ local function FieldRow(content)
   r.choice = SmallButton(r, "", 120, function(self) if r.click then r.click(self) end end, nil, nil, 20)
   r.choice:SetPoint("LEFT", FIELD_X, 0)
   r.choice:SetPoint("RIGHT", -4, 0)
+  -- long choices (BasicFrameTemplateWithInset) end in "..." inside the button instead of spilling out
+  local cfs = r.choice:GetFontString()
+  if cfs then
+    cfs:ClearAllPoints()
+    cfs:SetPoint("LEFT", 6, 0)
+    cfs:SetPoint("RIGHT", -6, 0)
+    cfs:SetWordWrap(false)
+  end
   r.swatch = Swatch(r, 20, function() if r.click then r.click() end end, function() if r.clear then r.clear() end end)
   r.swatch:SetPoint("LEFT", FIELD_X, 0)
   r.icon = IconButton(r, 22, nil, function() if r.click then r.click() end end, "Pick a picture", "Opens the icon picker.")
@@ -181,6 +189,14 @@ function BuildInspector()
   end, "Sticks to what", "Its frame, or another element in the same frame (it then moves when that one moves).", 20)
   p.relTo:SetPoint("TOPLEFT", 164, -14)
   p.relTo:SetWidth(64)
+  p.center = SmallButton(p.anchorBox, "Center", 64, function()
+    local n = FirstSelected()
+    if not n or n.fill then return end
+    Edit("center", function()
+      n.anchor.point, n.anchor.relPoint, n.anchor.rel, n.anchor.x, n.anchor.y = "CENTER", "CENTER", nil, 0, 0
+    end)
+  end, "Center", "Puts it right in the middle of its frame (the middle of the screen for things on the screen).", 20)
+  p.center:SetPoint("TOPLEFT", 164, -40)
   p.anchorNote = p.anchorBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   p.anchorNote:SetPoint("TOPLEFT", 0, -78)
   p.anchorNote:SetPoint("RIGHT", p.anchorBox, "RIGHT", 0, 0)
@@ -342,6 +358,13 @@ function RefreshInspector(what)
     local r = Row("Gap at edges", "number", nil, function(text) ChangeField(n, "inset", tonumber(text) or 0) end)
     r.refresh = function() r.field:Set(n.inset or 0) end
     r.refresh()
+    local rt = Row("Gap at top", "number", nil, function(text)
+      local v = tonumber(text)
+      ChangeField(n, "insetTop", (v and v ~= (n.inset or 0)) and v or nil)
+    end)
+    rt.tip = "Room at the top, like a window's title bar. Same as the other edges if you leave it."
+    rt.refresh = function() rt.field:Set(n.insetTop or n.inset or 0) end
+    rt.refresh()
   else
     local rw = Row("Width", "number", nil, function(text) Edit("width", function() KeepSpot(n, function() n.w = math.max(1, Round(tonumber(text) or n.w)) end) end) end, nil, true)
     rw.refresh = function() rw.field:Set(Round(n.w or 0)) end

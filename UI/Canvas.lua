@@ -99,10 +99,11 @@ function RebuildGrid()
     end
     l:Show()
   end
-  local n = 0
-  for x = 0, w, step do Line(true, x, n % 4 == 0); n = n + 1 end
-  n = 0
-  for y = h, 0, -step do Line(false, y, n % 4 == 0); n = n + 1 end
+  -- out from the middle of the screen, so the center lines are grid lines on any screen shape
+  local cx, cy = w / 2, h / 2
+  local kx, ky = math.floor(cx / step), math.floor(cy / step)
+  for k = -kx, kx do Line(true, cx + k * step, k % 4 == 0) end
+  for k = -ky, ky do Line(false, cy + k * step, k % 4 == 0) end
 end
 
 ------------------------------------------------------------------------
@@ -161,7 +162,7 @@ local function Place(f, node, parentFrame)
   f:ClearAllPoints()
   if node.fill then
     local i = node.inset or 0
-    f:SetPoint("TOPLEFT", parentFrame, "TOPLEFT", i, -i)
+    f:SetPoint("TOPLEFT", parentFrame, "TOPLEFT", i, -(node.insetTop or i))
     f:SetPoint("BOTTOMRIGHT", parentFrame, "BOTTOMRIGHT", -i, i)
   else
     f:SetSize(math.max(1, node.w or 1), math.max(1, node.h or 1))
@@ -248,6 +249,13 @@ function DragUpdate()
     local cx, cy = dx, dy
     if Settings().snap and first.l then
       cx, cy = SnapX(first.l + dx) - first.l, SnapY(first.t + dy) - first.t
+      -- near the middle of its frame: exactly centered
+      if first.r and first.b then
+        local w, h = first.r - first.l, first.t - first.b
+        local nl, nt = SnapCenter(first.n, first.l + dx, first.t + dy, w, h)
+        if nl then cx = nl - first.l end
+        if nt then cy = nt - first.t end
+      end
     end
     for _, s in ipairs(drag.nodes) do
       if not s.n.fill then
@@ -544,6 +552,7 @@ end
 function StopDesigning()
   if not designing then return end
   if TestMode() then ExitTestMode() end
+  if CleanView and CleanView() then ExitCleanView() end
   designing = false
   drag = nil
   if handleLayer then handleLayer:SetScript("OnUpdate", nil); handleLayer:Hide() end

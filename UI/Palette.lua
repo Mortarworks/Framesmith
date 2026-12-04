@@ -56,9 +56,18 @@ end
 
 -- A full frame: the first frame inside it (on the showing page) that has room takes it instead
 local function RoomyParent(parent, w, h, depth)
+  local page = parent.type == "Tabs" and (Prop(parent, "page") or 1) or nil
+  -- tabs or a scroll list stretched over this frame: that's where things go
+  if (depth or 0) <= 4 then
+    for _, cid in ipairs(parent.children) do
+      local c = Node(cid)
+      if c and c.fill and (c.type == "Tabs" or c.type == "ScrollFrame") and (not page or (c.tab or 1) == page) then
+        return RoomyParent(c, w, h, (depth or 0) + 1)
+      end
+    end
+  end
   local x, y, full = FreeSpot(parent, w, h)
   if not full or (depth or 0) > 4 then return parent, x, y end
-  local page = parent.type == "Tabs" and (Prop(parent, "page") or 1) or nil
   local pl, pr, pt, pb = ContentRectOf(parent)
   local area = pl and (pr - pl) * (pt - pb) or 0
   for _, cid in ipairs(parent.children) do
