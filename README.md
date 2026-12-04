@@ -36,6 +36,7 @@ By Natop (generalwrex). MIT license.
 - **Scroll lists you can click:** a row lights up when clicked and its text is the list's value (On Click / On Change).
 - **Samples** (`/fsm sample`, or Samples in Projects / the Logic window): ready-made projects with their logic and code wired up. **Showcase** is a whole sample addon using every element type and every logic box, plus your own Lua with helper functions; also settings that are remembered, a level-up announcer, a click counter, live player info, a slash command with options, a slider readout, a greeter, show more / less, settings with a slash command, and a countdown.
 - **The .toc editor** (`/fsm toc`): everything a `.toc` can have (load options, groups, icon atlas, translations, the addon compartment, more files, all the X- fields), filled in for you where it can be (the game's version stays up to date). The AddOns-list card and the file follow as you type, the file can be typed or pasted by hand (Edit, then Apply reads it back), and ready-made templates. The exported addon can also get a minimap button, an addon compartment entry, and start shown or hidden.
+- **Reload** (top bar, or `/fsm reload`): reloads the game UI and brings Framesmith back the way you left it: same project, same windows open, designing or testing.
 - **New projects start with a frame,** and starting Framesmith asks whether to open your last project.
 - **Exported addons keep their design in `Design.lua`** (not loaded by the game), so you can keep working on it later.
 - **Classic and Modern looks,** Simple and Advanced modes, a first-open setup and a tour.
@@ -44,18 +45,26 @@ By Natop (generalwrex). MIT license.
 
 ## Commands
 
-`/fsm` (or `/framesmith`) starts and stops designing. `/fsm help` lists the rest: `test`, `hide`, `sample`, `projects`, `new`, `open`, `add`, `template`, `export`, `import`, `code`, `toc`, `logic`, `undo`, `redo`, `grid`, `panels`, `tour`, `setup`, `options`, `bug`, `about`. There's also a minimap button. Key bindings (design, test mode, hide game UI, projects) are under Key Bindings > AddOns > Framesmith.
+`/fsm` (or `/framesmith`) starts and stops designing. `/fsm help` lists the rest: `test`, `hide`, `reload`, `live`, `events`, `changes`, `translate`, `sample`, `projects`, `new`, `open`, `add`, `template`, `export`, `import`, `code`, `toc`, `logic`, `undo`, `redo`, `grid`, `panels`, `tour`, `setup`, `options`, `bug`, `about`. There's also a minimap button. Key bindings (design, test mode, hide game UI, projects) are under Key Bindings > AddOns > Framesmith.
 
-## Framesmith Companion (Windows)
+## Framesmith Companion (optional, Windows)
 
-The game can't write files, so there's a small Windows program for that:
+Framesmith works fully on its own: copy your code out of the Export window. The game can't write files, so if you'd rather not copy, there's a small free Windows program that does it for you. The **?** next to "Save for the Windows companion" in the Export window gives you its link.
 
 1. In game, Export > **Save for the Windows companion**, then `/reload` (the game writes saved data then).
-2. Run **Framesmith Companion** (download it from [Mortarworks/FramesmithCompanion releases](https://github.com/Mortarworks/FramesmithCompanion/releases)). It finds the game and your saved data by itself, lists what you saved, and **Write to AddOns** makes the addon folder. Old files are kept in a backup folder first.
+2. Run **Framesmith Companion** (one exe, no installer: [Mortarworks/FramesmithCompanion releases](https://github.com/Mortarworks/FramesmithCompanion/releases)). It finds the game and your saved data by itself, lists what you saved, and **Write to AddOns** makes the addon folder. Old files are backed up first. It can write new exports by itself and open the addon in your code editor (VS Code, Cursor, Zed, Sublime, Notepad++ and more).
 
 It also **watches** your exported addons: edit one's `Design.lua` outside the game and it asks whether to send it to Framesmith. After `/reload`, Framesmith asks what to do with it (update the project, open it as a new one, look at it first, or ignore it).
 
-It's built with Windows' own C# compiler and WPF, so there's nothing to install, and it updates itself. It reads the saved data and designs as plain text and never runs them. Source: [Mortarworks/FramesmithCompanion](https://github.com/Mortarworks/FramesmithCompanion).
+**Simple or Advanced:** Simple is just the above. Advanced adds dev tools:
+- **Mock:** runs your addon in Addon Mockery Forever (a fake WoW Forever) without the game, with a scenes page and a live page. It downloads Node and Mockery for you if they're missing, each checked against its SHA-256.
+- **Errors:** the game's saved errors (BugSack's and Framesmith's), double-click to open the file at that line.
+- **Tools:** .toc and Lua checks, git commits kept outside the game folder, release zips, a new-addon template, image to TGA.
+- **Data:** a SavedVariables viewer and the companion's backups with Restore.
+
+**What it needs:** Windows with .NET Framework 4.5 or newer (Windows 10 and 11 already have it; older PCs: [dotnet.microsoft.com/download/dotnet-framework](https://dotnet.microsoft.com/download/dotnet-framework)). Git and Node only for the Advanced tools that use them. It checks all of these itself and offers a download link for anything missing.
+
+It updates itself from GitHub (size, SHA-256 and version checked first) and only asks GitHub for the newest releases; nothing about you is sent. It reads saved data and designs as plain text and never runs them. Source: [Mortarworks/FramesmithCompanion](https://github.com/Mortarworks/FramesmithCompanion).
 
 ## Talking to other players
 
