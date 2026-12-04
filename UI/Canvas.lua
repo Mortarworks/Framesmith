@@ -189,7 +189,11 @@ function SyncWidgets()
     local strata = EffectiveStrata(node)
     if f.SetFrameStrata then f:SetFrameStrata(strata) end
     local siblingIndex = IndexIn(SiblingsOf(node), node.id) or 1
-    local base = parent and widgets[parent.id] and (widgets[parent.id]:GetFrameLevel() or 1) or 5
+    -- counted from the frame it really sits in (a window's content, a tab page, a scroll list's
+    -- inside), not the element: else it can share a level with that inner frame, which takes its
+    -- clicks in test mode (sliders and checkboxes that wouldn't move)
+    local base = (parentFrame and parentFrame ~= Stage() and parentFrame.GetFrameLevel and parentFrame:GetFrameLevel())
+      or (parent and widgets[parent.id] and (widgets[parent.id]:GetFrameLevel() or 1)) or 5
     if f.SetFrameLevel then f:SetFrameLevel(node.level or math.min(base + siblingIndex, 9000)) end
     Place(f, node, parentFrame)
     Safely("draw " .. node.type, TYPES[node.type].apply, f, node)
