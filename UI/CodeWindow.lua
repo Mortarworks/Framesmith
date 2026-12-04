@@ -49,6 +49,21 @@ local function LineHeight(w)
   return h
 end
 
+local CHUNK = 40 -- lines per colored font string
+
+-- one piece of the colored copy (made the first time it's needed)
+function ColoredChunk(w, k)
+  local fs = w.chunks[k]
+  if fs then return fs end
+  fs = w.overlay:CreateFontString(nil, "OVERLAY")
+  fs:SetFontObject(CodeFont())
+  fs:SetJustifyH("LEFT")
+  fs:SetJustifyV("TOP")
+  if fs.SetNonSpaceWrap then fs:SetNonSpaceWrap(true) end
+  w.chunks[k] = fs
+  return fs
+end
+
 local function Refresh(w)
   local text = w.box:GetText() or ""
   db.codeText = text
@@ -71,12 +86,26 @@ local function Refresh(w)
   end
   w.result = result
   -- colors on top of the (dimmed) text you type into
+  -- (in chunks of lines: one font string stops drawing partway once it gets long, and color
+  -- codes make it about three times the code's length)
   if Settings().codeColors ~= false then
-    w.colored:SetText(Colorize(text, result))
-    w.colored:Show()
+    local colored = SplitLines(Colorize(text, result))
+    local before, k = 0, 0
+    for first = 1, #colored, CHUNK do
+      k = k + 1
+      local fs = ColoredChunk(w, k)
+      local last = math.min(#colored, first + CHUNK - 1)
+      fs:ClearAllPoints()
+      fs:SetPoint("TOPLEFT", w.box, "TOPLEFT", 0, -before * lh)
+      fs:SetPoint("TOPRIGHT", w.box, "TOPRIGHT", 0, -before * lh)
+      fs:SetText(table.concat(colored, "\n", first, last))
+      fs:Show()
+      for i = first, last do before = before + (rows[i] or 1) end
+    end
+    for i = k + 1, #w.chunks do w.chunks[i]:Hide() end
     w.box:SetTextColor(0.42, 0.42, 0.46, 1)
   else
-    w.colored:Hide()
+    for _, fs in ipairs(w.chunks) do fs:Hide() end
     w.box:SetTextColor(0.9, 0.9, 0.9, 1)
   end
   -- the error line, marked
@@ -259,13 +288,9 @@ local function Build()
   overlay:SetAllPoints(box)
   overlay:EnableMouse(false)
   overlay:SetFrameLevel((box:GetFrameLevel() or 1) + 2)
-  w.colored = overlay:CreateFontString(nil, "OVERLAY")
-  w.colored:SetFontObject(CodeFont())
-  w.colored:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
-  w.colored:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, 0)
-  w.colored:SetJustifyH("LEFT")
-  w.colored:SetJustifyV("TOP")
-  if w.colored.SetNonSpaceWrap then w.colored:SetNonSpaceWrap(true) end
+  w.overlay = overlay
+  w.chunks = {}
+  w.colored = ColoredChunk(w, 1)
   -- clicking anywhere in the code area puts the cursor in it
   content:EnableMouse(true)
   content:SetScript("OnMouseDown", function() box:SetFocus() end)

@@ -55,10 +55,15 @@ local function FlatButton(parent, text, width, color, onClick, tipTitle, tipText
   return b
 end
 
+local ZOOM_MIN, ZOOM_MAX = 0.35, 1.6
+local function Zoom() local g = project and project.graph return (g and g.zoom) or 1 end
+
+-- the cursor on the board, in board units (the board is the canvas, scaled by the zoom)
 local function Cursor(w)
   local x, y = CursorXY()
   local l, t = w.canvas:GetLeft() or 0, w.canvas:GetTop() or 0
-  return x - l, y - t
+  local z = Zoom()
+  return (x - l) / z, (y - t) / z
 end
 
 local function Hint(text)
@@ -73,7 +78,7 @@ local function Cable(w)
   local c = cablePool[cablesUsed]
   if not c then
     c = {}
-    local ok, line = pcall(w.canvas.CreateLine, w.canvas, nil, "ARTWORK")
+    local ok, line = pcall(w.board.CreateLine, w.board, nil, "ARTWORK")
     if ok and type(line) == "table" and line.SetStartPoint then
       line:SetThickness(3)
       c.line = line
@@ -88,8 +93,8 @@ end
 local function DrawCable(w, c, x1, y1, x2, y2, r, g, b)
   if c.line then
     c.line:SetColorTexture(r, g, b, 0.9)
-    c.line:SetStartPoint("TOPLEFT", w.canvas, x1, y1)
-    c.line:SetEndPoint("TOPLEFT", w.canvas, x2, y2)
+    c.line:SetStartPoint("TOPLEFT", w.board, x1, y1)
+    c.line:SetEndPoint("TOPLEFT", w.board, x2, y2)
     c.line:Show()
     return
   end
@@ -97,10 +102,10 @@ local function DrawCable(w, c, x1, y1, x2, y2, r, g, b)
   local n = math.max(2, math.min(80, math.floor(math.sqrt(dx * dx + dy * dy) / 6)))
   for i = 1, n do
     local d = c.dots[i]
-    if not d then d = w.canvas:CreateTexture(nil, "ARTWORK"); d:SetSize(3, 3); c.dots[i] = d end
+    if not d then d = w.board:CreateTexture(nil, "ARTWORK"); d:SetSize(3, 3); c.dots[i] = d end
     local f = (i - 1) / (n - 1)
     d:ClearAllPoints()
-    d:SetPoint("CENTER", w.canvas, "TOPLEFT", x1 + dx * f, y1 + dy * f)
+    d:SetPoint("CENTER", w.board, "TOPLEFT", x1 + dx * f, y1 + dy * f)
     d:SetColorTexture(r, g, b, 0.9)
     d:Show()
   end
@@ -189,13 +194,13 @@ end
 
 -- A box and its parts (title, sentence, pins) on one level above the canvas
 function RaiseBox(w, f, level)
-  local base = (w.canvas:GetFrameLevel() or 1) + level
+  local base = (w.board:GetFrameLevel() or 1) + level
   f:SetFrameLevel(base)
   for _, c in ipairs({ f:GetChildren() }) do if c.SetFrameLevel then c:SetFrameLevel(base + 1) end end
 end
 
 local function MakeBox(w)
-  local f = CreateFrame("Frame", nil, w.canvas, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  local f = CreateFrame("Frame", nil, w.board, BackdropTemplateMixin and "BackdropTemplate" or nil)
   f:SetSize(BOX_W, 72)
   if f.SetBackdrop then
     f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
@@ -238,6 +243,12 @@ local function MakeBox(w)
   f.note:SetPoint("BOTTOMLEFT", 14, 6)
   f.note:SetPoint("BOTTOMRIGHT", -14, 6)
   f.note:SetJustifyH("LEFT")
+  -- the gold glow when Find jumps to it
+  f.glow = f:CreateTexture(nil, "OVERLAY")
+  f.glow:SetPoint("TOPLEFT", -3, 3)
+  f.glow:SetPoint("BOTTOMRIGHT", 3, -3)
+  f.glow:SetColorTexture(1, 0.82, 0, 0.35)
+  f.glow:Hide()
   f.pinIn = Pin(f, "in")
   f.pinIn:SetPoint("CENTER", f, "TOPLEFT", 0, PIN_Y)
   f.pins = {}
@@ -360,6 +371,11 @@ function RefreshLogic()
   local g = Graph()
   w.title:SetText("Logic: " .. project.name)
   local state, loose, missing, chains = Health(g)
+  -- the zoom: the board is the canvas, scaled
+  local z = g.zoom or 1
+  w.board:SetScale(z)
+  w.board:SetSize(math.max(1, (w.canvas:GetWidth() or 700) / z), math.max(1, (w.canvas:GetHeight() or 400) / z))
+  if w.zoomText then w.zoomText.text:SetText(math.floor(z * 100 + 0.5) .. "%") end
   local live, count = {}, 0
   for id, box in pairs(g.boxes) do
     live[id] = true
@@ -374,7 +390,7 @@ function RefreshLogic()
     local k = LOGIC_KINDS[box.kind]
     local c = k.color
     f:ClearAllPoints()
-    f:SetPoint("TOPLEFT", w.canvas, "TOPLEFT", box.x + (g.panX or 0), box.y + (g.panY or 0))
+    f:SetPoint("TOPLEFT", w.board, "TOPLEFT", box.x + (g.panX or 0), box.y + (g.panY or 0))
     f.badge:SetText(BADGE[k.group] or "")
     f.title:SetText(k.label)
     f.headBg:SetColorTexture(c[1] * 0.55, c[2] * 0.55, c[3] * 0.55, 1)
@@ -385,7 +401,9 @@ function RefreshLogic()
       if st.needs then f:SetBackdropBorderColor(1, 0.3, 0.2, 1)
       else f:SetBackdropBorderColor(c[1], c[2], c[3], 1) end
     end
-    f:SetAlpha(st.connected and 1 or 0.6)
+    local a = st.connected and 1 or 0.6
+    if w.matches and not w.matches[id] then a = 0.18 end -- Find: what doesn't match fades
+    f:SetAlpha(a)
     f.note:SetText(not st.connected and "not wired" or "")
     f.pinIn:SetShown(LogicHasIn(box.kind))
     f.pinIn.dot:SetVertexColor(c[1], c[2], c[3])
@@ -421,6 +439,11 @@ function RefreshLogic()
   w.cablesDrawn = cablesUsed
   HideCables(cablesUsed + 1)
   w.empty:SetShown(count == 0)
+  if w.find and w.find:IsShown() and not w.findBusy then
+    w.findBusy = true
+    Safely("logic find", RefreshLogicFind)
+    w.findBusy = nil
+  end
   if not linking then Hint(StatusText(g, loose, missing, chains, count)) end
 end
 
@@ -429,7 +452,7 @@ end
 function NextBoxSpot(w)
   local g = Graph()
   local panX, panY = g.panX or 0, g.panY or 0
-  local cw, ch = w.canvas:GetWidth() or 700, w.canvas:GetHeight() or 400
+  local cw, ch = (w.canvas:GetWidth() or 700) / Zoom(), (w.canvas:GetHeight() or 400) / Zoom()
   local newest
   for _, b in pairs(g.boxes) do if not newest or b.id > newest.id then newest = b end end
   local x, y = 24 - panX, -24 - panY
@@ -520,6 +543,50 @@ function LogicExample()
   return first
 end
 
+---Zoom the board (kept with the project). ax, ay: the board point to keep still (default: the
+---middle of what you see)
+function SetLogicZoom(z, ax, ay)
+  local w = win
+  if not w then return end
+  local g = Graph()
+  local z0 = g.zoom or 1
+  z = math.max(ZOOM_MIN, math.min(ZOOM_MAX, z))
+  if math.abs(z - 1) < 0.04 then z = 1 end
+  local cw, ch = w.canvas:GetWidth() or 700, w.canvas:GetHeight() or 400
+  ax = ax or (cw / 2) / z0
+  ay = ay or -(ch / 2) / z0
+  -- the point under (ax, ay) stays under the same spot of the canvas
+  local px, py = ax * z0, ay * z0
+  local bx, by = ax - (g.panX or 0), ay - (g.panY or 0)
+  g.panX = Round(px / z - bx)
+  g.panY = Round(py / z - by)
+  g.zoom = z
+  RefreshLogic()
+  Hint("Zoom " .. math.floor(z * 100 + 0.5) .. "%")
+end
+
+---Zoom and scroll so every box shows
+function LogicFit()
+  local w = win
+  if not w then return end
+  local g = Graph()
+  local l, r, t, b
+  for _, box in pairs(g.boxes) do
+    local f = boxFrames[box.id]
+    local h = f and f:GetHeight() or 80
+    l, r = math.min(l or box.x, box.x), math.max(r or (box.x + BOX_W), box.x + BOX_W)
+    t, b = math.max(t or box.y, box.y), math.min(b or (box.y - h), box.y - h)
+  end
+  if not l then SetLogicZoom(1) return end
+  local cw, ch = w.canvas:GetWidth() or 700, w.canvas:GetHeight() or 400
+  local z = math.max(ZOOM_MIN, math.min(1.2, (cw - 40) / (r - l + 40), (ch - 40) / (t - b + 40)))
+  g.zoom = z
+  g.panX = Round(20 / z - l + 0)
+  g.panY = Round(-20 / z - t)
+  RefreshLogic()
+  Hint("Zoom " .. math.floor(z * 100 + 0.5) .. "% (everything in view)")
+end
+
 -- the add-a-box menu (right-click on empty space): grouped like the list on the left
 local function AddMenu(x, y)
   local items = {}
@@ -562,6 +629,238 @@ local function AddRow(list, key, k, width, onClick)
   TipOn(b, k.label, (k.say and ("Reads like: |cffffffff" .. k.say:gsub("{el}", "|cffffd100something|r"):gsub("{(%w+)}", "...") .. "|r\n") or "") .. (k.tip or ""),
     "Click to add it.", "ANCHOR_RIGHT")
   return b
+end
+
+------------------------------------------------------------------------
+-- Find: a fuzzy search over every box (its sentence, its element's name, the element's own
+-- text like a button's "Greet") and a list of the connections. Click a row to zoom onto it.
+------------------------------------------------------------------------
+local FIND_W = 270
+
+---Pan and zoom so this box sits in the middle of the board, and flash it
+function FocusLogicBox(id)
+  local w = win
+  local g = Graph()
+  local box = w and g.boxes[id]
+  if not box then return end
+  local z = math.max(0.9, g.zoom or 1)
+  g.zoom = math.min(z, ZOOM_MAX)
+  z = g.zoom
+  local cw, ch = w.canvas:GetWidth() or 700, w.canvas:GetHeight() or 400
+  local f = boxFrames[id]
+  local h = f and f:GetHeight() or 80
+  g.panX = Round((cw / 2) / z - box.x - BOX_W / 2)
+  g.panY = Round(-(ch / 2) / z - box.y + h / 2)
+  w.flashId, w.flashUntil = id, GetTime() + 1.6
+  RefreshLogic()
+end
+
+-- what Find searches in for a box: its sentence, its kind, its element's name and own text
+local function Haystacks(box)
+  local list = { LogicSentence(box, true), LOGIC_KINDS[box.kind].label }
+  local el = box.v.element and Node(box.v.element)
+  if el then
+    list[#list + 1] = el.name
+    for _, key in ipairs({ "text", "title", "label" }) do
+      local v = Prop(el, key)
+      if type(v) == "string" and v ~= "" then list[#list + 1] = v end
+    end
+  end
+  if box.v.text then list[#list + 1] = box.v.text end
+  return list
+end
+
+local function BestScore(box, q)
+  local best
+  for _, h in ipairs(Haystacks(box)) do
+    local sc = FuzzyScore(h, q)
+    if sc and (not best or sc < best) then best = sc end
+  end
+  return best
+end
+
+local function KindColor(box)
+  local c = LOGIC_KINDS[box.kind].color
+  return ("|cff%02x%02x%02x"):format(math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255))
+end
+
+-- one result row: the box (or a connection) on two lines; click = zoom onto it, right-click a
+-- connection = cut it
+local function FindRow(list, i)
+  local rows = win.find.rows
+  local r = rows[i]
+  if not r then
+    r = CreateFrame("Button", nil, list)
+    r:SetHeight(36)
+    r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    r.bg = r:CreateTexture(nil, "BACKGROUND")
+    r.bg:SetAllPoints()
+    r.bg:SetColorTexture(1, 1, 1, (i % 2 == 0) and 0.04 or 0.015)
+    r.stripe = r:CreateTexture(nil, "ARTWORK")
+    r.stripe:SetPoint("TOPLEFT")
+    r.stripe:SetPoint("BOTTOMLEFT")
+    r.stripe:SetWidth(3)
+    r.top = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.top:SetPoint("TOPLEFT", 8, -4)
+    r.top:SetPoint("TOPRIGHT", -4, -4)
+    r.top:SetJustifyH("LEFT")
+    r.top:SetWordWrap(false)
+    r.sub = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    r.sub:SetPoint("TOPLEFT", 8, -19)
+    r.sub:SetPoint("TOPRIGHT", -4, -19)
+    r.sub:SetJustifyH("LEFT")
+    r.sub:SetWordWrap(false)
+    local hl = r:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 0.82, 0, 0.12)
+    r:SetScript("OnClick", function(self, mouse)
+      if mouse == "RightButton" and self.link then
+        LogicUnlink(self.link.from, self.link.out)
+      elseif self.boxId then
+        FocusLogicBox(self.boxId)
+      end
+    end)
+    rows[i] = r
+  end
+  r:ClearAllPoints()
+  r:SetPoint("TOPLEFT", 0, -(i - 1) * 38)
+  r:SetPoint("RIGHT", list, "RIGHT", 0, 0)
+  r:Show()
+  return r
+end
+
+function RefreshLogicFind()
+  local w = win
+  if not w then return end
+  if not (w.find and w.find:IsShown()) then w.matches = nil return end
+  local g = Graph()
+  local q = w.find.search:GetText() or ""
+  q = q:gsub("^%s+", ""):gsub("%s+$", "")
+  local n = 0
+  local function Row() n = n + 1 return FindRow(w.find.list, n) end
+  local function Name(b) return KindColor(b) .. LOGIC_KINDS[b.kind].label .. "|r  " .. LogicSentence(b) end
+  if q == "" then
+    -- every connection, chain by chain
+    w.matches = nil
+    w.find.head:SetText("Connections (" .. #g.links .. ")")
+    local order = {}
+    for _, l in ipairs(g.links) do order[#order + 1] = l end
+    table.sort(order, function(a, b) if a.from ~= b.from then return a.from < b.from end return a.out < b.out end)
+    for _, l in ipairs(order) do
+      local a, b = g.boxes[l.from], g.boxes[l.to]
+      if a and b then
+        local r = Row()
+        r.boxId, r.link = a.id, l
+        local c = LOGIC_KINDS[a.kind].color
+        r.stripe:SetColorTexture(c[1], c[2], c[3], 1)
+        r.top:SetText(LogicSentence(a))
+        local tag = l.out == "yes" and "|cff60e070yes|r" or (l.out == "no" and "|cffff6050no|r" or "then")
+        r.sub:SetText(tag .. "  >  " .. LogicSentence(b, true))
+      end
+    end
+    if n == 0 then w.find.none:SetText("No connections yet."); w.find.none:Show() else w.find.none:Hide() end
+  else
+    -- the boxes that match, best first, with what they connect to
+    local hits = {}
+    for id, box in pairs(g.boxes) do
+      local sc = BestScore(box, q)
+      if sc then hits[#hits + 1] = { box = box, score = sc } end
+    end
+    table.sort(hits, function(a, b) if a.score ~= b.score then return a.score < b.score end return a.box.id < b.box.id end)
+    w.matches = {}
+    for _, h in ipairs(hits) do w.matches[h.box.id] = true end
+    w.find.head:SetText(#hits .. (#hits == 1 and " box" or " boxes") .. " match")
+    for _, h in ipairs(hits) do
+      local b = h.box
+      local r = Row()
+      r.boxId, r.link = b.id, nil
+      local c = LOGIC_KINDS[b.kind].color
+      r.stripe:SetColorTexture(c[1], c[2], c[3], 1)
+      r.top:SetText(Name(b))
+      local ins, outs = {}, {}
+      for _, l in ipairs(g.links) do
+        if l.to == b.id and g.boxes[l.from] then ins[#ins + 1] = LogicSentence(g.boxes[l.from], true) end
+        if l.from == b.id and g.boxes[l.to] then outs[#outs + 1] = (l.out ~= "out" and (l.out .. ": ") or "") .. LogicSentence(g.boxes[l.to], true) end
+      end
+      local sub = {}
+      if #ins > 0 then sub[#sub + 1] = "from " .. table.concat(ins, ", ") end
+      if #outs > 0 then sub[#sub + 1] = "> " .. table.concat(outs, ", ") end
+      r.sub:SetText(#sub > 0 and table.concat(sub, "   ") or "|cffffd100not wired|r")
+    end
+    if n == 0 then w.find.none:SetText("Nothing matches \"" .. q .. "\"."); w.find.none:Show() else w.find.none:Hide() end
+  end
+  for i = n + 1, #w.find.rows do w.find.rows[i]:Hide() end
+  w.find.list:SetHeight(math.max(1, n * 38))
+  w.find.count = n
+end
+
+function BuildFind(w)
+  local f = CreateFrame("Frame", nil, w, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  f:SetPoint("TOPRIGHT", -12, -62)
+  f:SetPoint("BOTTOMRIGHT", -12, 30)
+  f:SetWidth(FIND_W)
+  if f.SetBackdrop then
+    f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    f:SetBackdropColor(0.07, 0.075, 0.09, 1)
+    f:SetBackdropBorderColor(1, 0.82, 0, 0.5)
+  end
+  f.search = TextField(f, FIND_W - 20, nil)
+  f.search:SetPoint("TOPLEFT", 14, -8)
+  f.search:HookScript("OnTextChanged", function() Safely("logic find", RefreshLogicFind); RefreshLogic() end)
+  f.search:HookScript("OnEnterPressed", function()
+    local r = f.rows[1]
+    if r and r:IsShown() and r.boxId then FocusLogicBox(r.boxId) end
+  end)
+  f.search:HookScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+  f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  f.hint:SetPoint("TOPLEFT", f.search, "BOTTOMLEFT", -4, -4)
+  f.hint:SetText("Name, button text or what it does. Enter: go to the first.")
+  f.head = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  f.head:SetPoint("TOPLEFT", 10, -50)
+  local scroll, list = ScrollArea(f)
+  scroll:SetPoint("TOPLEFT", 6, -66)
+  scroll:SetPoint("BOTTOMRIGHT", -26, 6)
+  list:SetWidth(FIND_W - 36)
+  f.list = list
+  f.rows = {}
+  f.none = list:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  f.none:SetPoint("TOPLEFT", 6, -6)
+  f:Hide()
+  w.find = f
+  -- the board makes room for it
+  f:HookScript("OnShow", function()
+    w.canvas:SetPoint("BOTTOMRIGHT", -12 - FIND_W - 6, 30)
+    RefreshLogicFind()
+    RefreshLogic()
+  end)
+  f:HookScript("OnHide", function()
+    w.canvas:SetPoint("BOTTOMRIGHT", -12, 30)
+    w.matches = nil
+    RefreshLogic()
+  end)
+  -- the flash after jumping to a box
+  f.flasher = CreateFrame("Frame", nil, w)
+  f.flasher:SetScript("OnUpdate", function()
+    local id = w.flashId
+    if not id then return end
+    local bf = boxFrames[id]
+    local left = (w.flashUntil or 0) - GetTime()
+    if not bf or left <= 0 then
+      if bf then bf.glow:Hide() end
+      w.flashId = nil
+      return
+    end
+    bf.glow:Show()
+    bf.glow:SetAlpha(0.35 + 0.35 * math.abs(math.sin(left * 6)))
+  end)
+end
+
+function ToggleLogicFind(show)
+  local w = win
+  if not (w and w.find) then return end
+  if show == nil then show = not w.find:IsShown() end
+  w.find:SetShown(show)
+  if show then w.find.search:SetFocus() end
 end
 
 local function Build()
@@ -623,12 +922,26 @@ local function Build()
   strip.samples = FlatButton(strip, "Samples", 66, GOLD, function(self) ShowMenu(self, SampleMenuItems()) end, "Samples",
     "Opens a sample project (design + logic) to look at, test and export.")
   strip.samples:SetPoint("RIGHT", strip.example, "LEFT", -4, 0)
+  -- zoom: - / 100% (back to 100) / + / Fit; the mouse wheel over the board zooms too
+  strip.fit = FlatButton(strip, "Fit", 40, GRAY, function() LogicFit() end, "Fit",
+    "Zooms and scrolls so every box is in view.")
+  strip.fit:SetPoint("RIGHT", strip.samples, "LEFT", -10, 0)
+  strip.find = FlatButton(strip, "Find", 44, GOLD, function() ToggleLogicFind() end, "Find (and connections)",
+    "Type part of a name, a button's text or what a box does (gre finds the Greet button's chain). Every connection is listed; click one to zoom onto it.")
+  strip.find:SetPoint("RIGHT", strip.fit, "LEFT", -10, 0)
+  strip.zoomIn = FlatButton(strip, "+", 24, GRAY, function() SetLogicZoom(Zoom() * 1.2) end, "Zoom in", "Or the mouse wheel over the board.")
+  strip.zoomIn:SetPoint("RIGHT", strip.find, "LEFT", -6, 0)
+  strip.zoom = FlatButton(strip, "100%", 46, GRAY, function() SetLogicZoom(1) end, "Zoom", "Click: back to 100%.")
+  strip.zoom:SetPoint("RIGHT", strip.zoomIn, "LEFT", -2, 0)
+  w.zoomText = strip.zoom
+  strip.zoomOut = FlatButton(strip, "-", 24, GRAY, function() SetLogicZoom(Zoom() / 1.2) end, "Zoom out", "Or the mouse wheel over the board.")
+  strip.zoomOut:SetPoint("RIGHT", strip.zoom, "LEFT", -2, 0)
   strip.steps = strip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   strip.steps:SetPoint("LEFT", 10, 0)
-  strip.steps:SetPoint("RIGHT", strip.samples, "LEFT", -8, 0)
+  strip.steps:SetPoint("RIGHT", strip.zoomOut, "LEFT", -8, 0)
   strip.steps:SetJustifyH("LEFT")
   strip.steps:SetWordWrap(false)
-  strip.steps:SetText("|cffff9933Event|r  >  |cff5599ffActions|r  >  |cff60c070Branches|r     |cff999999wire right dot to left dot|r")
+  strip.steps:SetText("|cffff9933Event|r > |cff5599ffActions|r > |cff60c070Branches|r   |cff999999right dot to left dot|r")
   w.strip = strip
 
   -- the canvas
@@ -639,7 +952,17 @@ local function Build()
   local bg = canvas:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints()
   bg:SetColorTexture(0.045, 0.05, 0.065, 1)
+  local board = CreateFrame("Frame", nil, canvas)
+  board:SetPoint("TOPLEFT")
+  board:SetSize(700, 400)
+  w.board = board
   canvas:EnableMouse(true)
+  canvas:EnableMouseWheel(true)
+  canvas:SetScript("OnMouseWheel", function(self, delta)
+    local g = Graph()
+    local x, y2 = Cursor(w) -- board point under the cursor stays put
+    SetLogicZoom((g.zoom or 1) * (delta > 0 and 1.1 or 1 / 1.1), x, y2)
+  end)
   canvas:SetScript("OnMouseDown", function(self, mouse)
     local x, y2 = Cursor(w)
     if mouse == "RightButton" then
@@ -698,13 +1021,15 @@ local function Build()
       RefreshLogic()
     end
     if linking and linking.pin then
-      local px, py = linking.pin:GetCenter()
-      local l, t = canvas:GetLeft() or 0, canvas:GetTop() or 0
+      local px, py = linking.pin:GetCenter() -- in board units (the pin is on the scaled board)
+      local l, t = board:GetLeft() or 0, board:GetTop() or 0
       local x, y2 = Cursor(w)
       if px then
-        local ok, line = pcall(canvas.CreateLine, canvas, nil, "OVERLAY")
-        w.tempCable = w.tempCable.line and w.tempCable or ((ok and type(line) == "table" and line.SetStartPoint) and { line = line } or w.tempCable)
-        if w.tempCable.line then w.tempCable.line:SetThickness(2) end
+        if not w.tempCable.line and not w.tempCable.tried then
+          w.tempCable.tried = true
+          local ok, line = pcall(board.CreateLine, board, nil, "OVERLAY")
+          if ok and type(line) == "table" and line.SetStartPoint then w.tempCable.line = line; line:SetThickness(2) end
+        end
         DrawCable(w, w.tempCable, px - l, py - t, x, y2, 1, 0.82, 0)
       end
     elseif w.tempCable then
@@ -769,6 +1094,8 @@ local function Build()
   edit.cancel:SetPoint("RIGHT", edit.ok, "LEFT", -4, 0)
   edit:Hide()
   w.edit = edit
+
+  BuildFind(w)
 
   w.Refresh = RefreshLogic
   w.OnResized = RefreshLogic

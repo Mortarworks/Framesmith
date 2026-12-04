@@ -322,7 +322,9 @@ function LintCode(code, opts)
       i = i + 1
     end
     -- "local a, b = expr": the names exist once the expression is done (next statement start)
-    if pendingLocals and #brackets <= pendingLocals.depth then
+    -- (only back in the scope it was written in: a function inside the expression, like a
+    -- callback passed to a call, has its own brackets and statements)
+    if pendingLocals and #scopes == pendingLocals.scope and #brackets <= pendingLocals.depth then
       local nx = t[i]
       local nextStarts = not nx or (nx.kind == "keyword" and (nx.text == "local" or nx.text == "if" or nx.text == "for" or nx.text == "while"
         or nx.text == "return" or nx.text == "end" or nx.text == "do" or nx.text == "repeat" or nx.text == "until"

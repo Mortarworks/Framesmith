@@ -223,7 +223,10 @@ function ExportLua(p, opts)
     ctx:Line("end")
     if not opts.noCall then
       ctx:Blank()
-      ctx:Line("local ui = " .. fnName .. "()")
+      -- (just the call: an unused "local ui" made the lint note it. Keep what it gives back,
+      -- local ui = Create...(), when you need the parts later)
+      ctx:Line("-- Make it now. To use its parts later, keep what it gives back: local ui = " .. fnName .. "()")
+      ctx:Line(fnName .. "()")
     end
   else
     for _, l in ipairs(body.lines) do ctx.lines[#ctx.lines + 1] = l end
