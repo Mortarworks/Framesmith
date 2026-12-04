@@ -81,8 +81,14 @@ local function BuildExport()
   p.editToc = SmallButton(p, "Edit the .toc", 110, function() ShowToc() end, "Edit the .toc",
     "Every field of the addon's .toc (title, saved data, icon, category, dependencies...), with ready-made toc templates.")
   p.editToc:SetPoint("BOTTOMRIGHT", -24, 12)
+  -- what the companion is, and where to get it (a link to copy)
+  p.what = SmallButton(p, "?", 22, function()
+    ShowCopyBox("Framesmith Companion", "Optional Windows program (free, open source): writes your saved exports into AddOns for you. Framesmith works fully without it. Ctrl+C the link:",
+      "https://github.com/Mortarworks/FramesmithCompanion/releases")
+  end, "What's this?", "What Framesmith Companion is, and where to get it.")
+  p.what:SetPoint("LEFT", p.companion, "RIGHT", 2, 0)
   p.saved = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  p.saved:SetPoint("LEFT", p.companion, "RIGHT", 8, 0)
+  p.saved:SetPoint("LEFT", p.what, "RIGHT", 8, 0)
   p.saved:SetWidth(100)
   p.saved:SetJustifyH("LEFT")
   p.saved:SetWordWrap(false)
@@ -113,6 +119,7 @@ local function BuildExport()
     local e = db.exports and db.exports[folder]
     p.saved:SetText(e and ("Saved " .. date("%H:%M", e.at or 0) .. " (" .. e.kind .. ")") or "")
     p.companion:SetShown(p.which ~= "string")
+    p.what:SetShown(p.which ~= "string")
     p.editToc:SetShown(p.which == "toc")
     p.toCode:SetShown(p.which ~= "toc")
   end

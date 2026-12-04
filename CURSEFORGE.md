@@ -30,7 +30,11 @@ Every field filled in for you (the game's version, your name, saved data named a
 
 ## Getting the files out
 
-The game can't save files, so either copy the code from the Export window, or use **Framesmith Companion**, a small Windows program that writes the addon folder for you, watches it, and sends designs you change outside the game back in (Framesmith asks what to do with them after /reload). Get it from github.com/Mortarworks/FramesmithCompanion/releases.
+The game can't save files, so copy the code from the Export window into your addon's files, or let Framesmith Companion (below) write them for you.
+
+## Framesmith Companion (optional, Windows)
+
+Framesmith works fully on its own. If you want, the free and open source Companion writes your exports straight into AddOns, sends Design.lua edits back into the game, and opens your addon in your code editor. Its Advanced mode adds Addon Mockery test runs, game errors opened at the right line, .toc and Lua checks, and release zips. One exe, no installer, it updates itself: github.com/Mortarworks/FramesmithCompanion/releases
 
 ## Easy or deep
 
