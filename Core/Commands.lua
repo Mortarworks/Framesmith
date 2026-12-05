@@ -31,6 +31,7 @@ local HELP = {
   "/fsm setup  the first-open setup again",
   "/fsm options  settings",
   "/fsm bug  copy-paste info for a bug report",
+  "/fsm companion  the optional Windows companion: is it set up, where to get it",
   "/fsm about",
 }
 
@@ -136,6 +137,8 @@ function RunCommand(msg)
     Print("Framesmith " .. VERSION .. " by " .. AUTHOR)
     local newest = NewestVersionHeard and NewestVersionHeard()
     if newest then Print("|cff40ff40A newer version is out: " .. newest .. "|r") end
+    Print("Framesmith Companion: " .. (CompanionLine and CompanionLine() or "not set up (optional; /fsm companion)"))
+  elseif cmd == "companion" then ShowCompanionInfo()
   else
     Print("Commands:")
     for _, line in ipairs(HELP) do print("  " .. line) end

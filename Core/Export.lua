@@ -408,6 +408,7 @@ function SaveForCompanion(p, what)
   entry.project, entry.at, entry.version = p.name, time(), VERSION
   if MarkExported then MarkExported(p) end
   db.exports[entry.folder] = entry
+  if LinkSend then LinkSend("saved", { folder = entry.folder, kind = entry.kind, project = p.name }) end
   return entry.folder
 end
 

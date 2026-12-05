@@ -27,6 +27,7 @@ Core\Logic.lua
 Core\Samples.lua
 Core\Library.lua
 Core\Live.lua
+Core\Link.lua
 UI\Theme.lua
 UI\Widgets.lua
 UI\ColorPicker.lua

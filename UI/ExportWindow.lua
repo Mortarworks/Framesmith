@@ -69,6 +69,7 @@ local function BuildExport()
   p.companion = SmallButton(p, "Save for the Windows companion", 230, function()
     local folder = SaveForCompanion(project, (p.which == "toc" or p.which == "addonlua") and "addon" or "lua")
     Print(("Saved %s for Framesmith Companion. It writes the files after you /reload or log out."):format(folder))
+    if not Companion() then Print("Framesmith Companion hasn't run on this PC yet. No companion? Copy the code instead, or /fsm companion to get it.") end
     p.Refresh()
   end, "Save for the Windows companion",
     "Keeps this export in Framesmith's saved data. The game writes saved data when you /reload or log out; then Framesmith Companion (a small Windows program) makes the addon folder for you. On the Addon tabs it saves the whole addon, otherwise the .lua file.")
@@ -82,10 +83,8 @@ local function BuildExport()
     "Every field of the addon's .toc (title, saved data, icon, category, dependencies...), with ready-made toc templates.")
   p.editToc:SetPoint("BOTTOMRIGHT", -24, 12)
   -- what the companion is, and where to get it (a link to copy)
-  p.what = SmallButton(p, "?", 22, function()
-    ShowCopyBox("Framesmith Companion", "Optional Windows program (free, open source): writes your saved exports into AddOns for you. Framesmith works fully without it. Ctrl+C the link:",
-      "https://github.com/Mortarworks/FramesmithCompanion/releases")
-  end, "What's this?", "What Framesmith Companion is, and where to get it.")
+  p.what = SmallButton(p, "?", 22, function() ShowCompanionInfo() end, "What's this?",
+    "What Framesmith Companion is, whether it's set up here, and where to get it.")
   p.what:SetPoint("LEFT", p.companion, "RIGHT", 2, 0)
   p.saved = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   p.saved:SetPoint("LEFT", p.what, "RIGHT", 8, 0)
@@ -117,7 +116,10 @@ local function BuildExport()
     p.design:SetShown(codeTab and p.which ~= "toc")
     p.style:Refresh(); p.comments:Refresh(); p.design:Refresh()
     local e = db.exports and db.exports[folder]
-    p.saved:SetText(e and ("Saved " .. date("%H:%M", e.at or 0) .. " (" .. e.kind .. ")") or "")
+    local wrote = db.written and db.written[folder]
+    if wrote and e and wrote >= (e.at or 0) then p.saved:SetText("Written " .. date("%H:%M", wrote))
+    elseif e then p.saved:SetText("Saved " .. date("%H:%M", e.at or 0) .. " (" .. e.kind .. ")")
+    else p.saved:SetText(Companion() and "" or "|cff999999No companion|r") end
     p.companion:SetShown(p.which ~= "string")
     p.what:SetShown(p.which ~= "string")
     p.editToc:SetShown(p.which == "toc")
@@ -138,6 +140,19 @@ function ShowExport(which)
   return p
 end
 function ExportFrame() return exportWin end
+
+local COMPANION_URL = "https://github.com/Mortarworks/FramesmithCompanion/releases"
+---What Framesmith Companion is, whether it has run on this PC, and the link to get it
+function ShowCompanionInfo()
+  local line = CompanionLine and CompanionLine()
+  local hint
+  if line then
+    hint = "Framesmith Companion " .. line .. ". It writes your saved exports into AddOns. Its page:"
+  else
+    hint = "Framesmith Companion hasn't run on this PC. It's optional (free, Windows): it writes your saved exports into AddOns for you. Framesmith works fully without it. Ctrl+C the link:"
+  end
+  ShowCopyBox("Framesmith Companion", hint, COMPANION_URL)
+end
 
 local function BuildImport()
   local p = Panel("FramesmithImport", { title = "Import", w = 560, h = 420, key = "import", resizable = true, minW = 420, minH = 300, maxW = 1200, maxH = 1000, strata = TOOL_STRATA })

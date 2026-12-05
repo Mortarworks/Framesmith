@@ -18,6 +18,7 @@ f:SetScript("OnEvent", function(_, event, arg1)
       end
       if db.version ~= VERSION then db.errors = {}; db.version = VERSION end
       Safely("version check", StartVersionCheck)
+      Safely("link", StartLink)
     elseif event == "PLAYER_LOGIN" then
       ApplyTheme()
       if UpdateMinimapButton then Safely("minimap button", UpdateMinimapButton) end
