@@ -14,6 +14,7 @@ end
 AUTHOR = "Natop (generalwrex)"
 GUIDE_URL = "https://mortarworks.github.io/framesmith/" -- the online guide (tutorial, every box and token, FAQ)
 ISSUES_URL = "https://github.com/Mortarworks/Framesmith/issues"
+DISCORD_URL = "https://discord.gg/FcyJtQF74K" -- Mortarworks Discord: help and bugs channels per addon
 TITLE = "Framesmith"
 ICON = "Interface\\AddOns\\Framesmith\\Media\\Icon2"
 VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version"))

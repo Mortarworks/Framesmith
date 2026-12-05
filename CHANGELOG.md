@@ -1,5 +1,9 @@
 # Framesmith changelog
 
+## Unreleased: 0.1.2
+
+- There's a Discord now: Help > Discord or /fsm discord gives you the link. Pick Framesmith when you join to get its help and bugs channels. /fsm about shows it too.
+
 ## 0.1.1
 
 - An online guide with a tutorial that builds a whole addon: Help > Guide (website) or /fsm guide gives you the link. /fsm about shows it too.

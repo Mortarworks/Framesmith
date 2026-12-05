@@ -55,6 +55,13 @@ function ShowGuide()
     GUIDE_URL, 150)
 end
 
+---The Mortarworks Discord, also a link to copy
+function ShowDiscord()
+  ShowCopyBox("Framesmith on Discord",
+    "Help, bugs and chat: when you join, pick Framesmith and you'll get its help and bugs channels. Ctrl+C the link, then paste it in your browser:",
+    DISCORD_URL, 150)
+end
+
 function ShowCopyBox(titleText, hintText, text, height)
   if not win then
     local w = Panel("FramesmithBugWindow", { title = "", w = 520, h = 340, key = "bug", strata = "TOOLTIP" })

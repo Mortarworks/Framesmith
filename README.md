@@ -8,6 +8,8 @@ By Natop (generalwrex). MIT license. Get it on [CurseForge](https://www.cursefor
 
 **📖 [The Framesmith guide](https://mortarworks.github.io/framesmith/)**: a [tutorial that builds a whole addon](https://mortarworks.github.io/framesmith/tutorial.html), every element, box and `{token}`, How do I..., and common questions.
 
+**💬 Help and chat:** come hang out on the [Mortarworks Discord](https://discord.gg/FcyJtQF74K). Pick Framesmith when you join and you get its help and bugs channels. Bugs can still go to [GitHub Issues](https://github.com/Mortarworks/Framesmith/issues).
+
 ![Design right on your screen](docs/images/1-design.png)
 
 ## How it works
@@ -79,6 +81,7 @@ Needs Windows with .NET Framework 4.5 or newer (Windows 10 and 11 have it). It u
 - `/fsm` starts and stops designing (there's a minimap button too)
 - `/fsm help` lists every command
 - `/fsm guide` (or Help > Guide) gives you the guide's link to copy
+- `/fsm discord` (or Help > Discord) gives you the Discord link
 - Key bindings: Key Bindings > AddOns > Framesmith
 
 ## Good to know

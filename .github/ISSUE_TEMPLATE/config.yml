@@ -8,6 +8,9 @@ contact_links:
   - name: Framesmith guide
     url: https://mortarworks.github.io/framesmith/
     about: How everything works, the text tokens, and answers to common questions.
+  - name: Ask on Discord
+    url: https://discord.gg/FcyJtQF74K
+    about: Questions and quick help in Framesmith's help channel on the Mortarworks Discord.
   - name: Problem with Framesmith Companion (the Windows app)
     url: https://github.com/Mortarworks/FramesmithCompanion/issues
     about: The Companion has its own issue list.

@@ -10,6 +10,8 @@ You don't need to know Lua. If you do, every box shows its code and you can writ
 
 **New? Read the [guide](https://mortarworks.github.io/framesmith/)**. Its [tutorial](https://mortarworks.github.io/framesmith/tutorial.html) builds a whole working addon, step by step.
 
+**Help and chat:** come hang out on the [Mortarworks Discord](https://discord.gg/FcyJtQF74K). Pick Framesmith when you join and you get its help and bugs channels. Bugs can still go to [GitHub Issues](https://github.com/Mortarworks/Framesmith/issues).
+
 ## How it works
 
 1. **Design it.** Type `/fsm`. Drag elements out of the Toolbox onto your screen, move and resize them, everything snaps to a grid.
