@@ -31,7 +31,9 @@ local function Build()
   -- the pieces and their paths (left)
   local scroll, content = ScrollArea(w)
   scroll:SetPoint("TOPLEFT", 10, -78)
-  scroll:SetPoint("BOTTOMRIGHT", -232, 44)
+  -- (the game hangs a scroll list's scrollbar about 22 px outside its right edge: room for it
+  -- before the file list on the right)
+  scroll:SetPoint("BOTTOMRIGHT", -250, 44)
   content:SetWidth(360)
   w.content = content
   w.rows = {}
@@ -101,7 +103,17 @@ local function Build()
       y = y + ROW_H
     end
     for k = #pieces + 1, #w.rows do w.rows[k]:Hide() end
-    content:SetHeight(math.max(40, y))
+    -- no top-level windows yet: say so where their rows would be
+    if not w.empty then
+      w.empty = content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+      w.empty:SetJustifyH("LEFT")
+      w.empty:SetText("No windows yet: add a Frame or Window and it gets its own file here.")
+    end
+    w.empty:ClearAllPoints()
+    w.empty:SetPoint("TOPLEFT", 4, -(y + 6))
+    w.empty:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, -(y + 6))
+    w.empty:SetShown(#pieces == 2)
+    content:SetHeight(math.max(40, y + (#pieces == 2 and 24 or 0)))
     -- the files the .toc will load, in order
     local folder = AddonFolderName(project)
     local lines = {}
