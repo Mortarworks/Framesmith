@@ -373,9 +373,10 @@ function HideMenu() if menu then menu:Hide() end end
 DEFAULT_SPOTS = {
   toolbar = { "TOP", "TOP", 0, -6 },
   palette = { "TOPLEFT", "TOPLEFT", 16, -56 },
-  history = { "BOTTOMRIGHT", "BOTTOMRIGHT", -16, 16 },
-  tree = { "BOTTOMLEFT", "BOTTOMLEFT", 16, 80 },
-  inspector = { "TOPRIGHT", "TOPRIGHT", -16, -250 }, -- under the minimap
+  -- (the spots below were set in game on a 1920x1080 screen)
+  history = { "BOTTOMRIGHT", "BOTTOMRIGHT", -18, 98 },
+  tree = { "BOTTOMLEFT", "BOTTOMLEFT", 16, 100 },
+  inspector = { "TOPRIGHT", "TOPRIGHT", -18, -282 }, -- under the minimap and its coordinates
   projects = { "CENTER", "CENTER", 0, 40 },
   export = { "CENTER", "CENTER", 0, 0 },
   icons = { "CENTER", "CENTER", 120, 0 },
@@ -394,7 +395,7 @@ end
 
 -- The Toolbox (top left) and Elements (bottom left) share the left side of the screen: their
 -- starting heights are split from the screen's height so they never overlap, with a gap between.
-local LEFT_TOP, LEFT_BOTTOM, LEFT_GAP = 56, 80, 10
+local LEFT_TOP, LEFT_BOTTOM, LEFT_GAP = 56, 100, 10
 function LeftColumnHeight(key)
   local screenH = UIParent:GetHeight() or 768
   local room = screenH - LEFT_TOP - LEFT_BOTTOM - LEFT_GAP

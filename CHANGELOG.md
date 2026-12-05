@@ -4,6 +4,7 @@
 
 - An online guide with a tutorial that builds a whole addon: Help > Guide (website) or /fsm guide gives you the link. /fsm about shows it too.
 - Reset windows (and the first open) no longer puts Elements on top of the Toolbox's bottom buttons. The two split the left side to fit your screen.
+- New starting spots for the windows: the Toolbox is as wide as Elements, Properties sits under the minimap, History under it.
 - Properties and Translations: the scroll lists end above the resize grip, so the scrollbar's down button isn't hidden under it.
 - The design at the bottom of exported code (and an addon's Design.lua) is one compact line now, out of your way. Settings has Readable design block if you want it spread out.
 
