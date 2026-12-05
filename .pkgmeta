@@ -11,5 +11,6 @@ ignore:
   - README.md
   - CHANGELOG.md
   - CURSEFORGE.md
+  - docs
   - .gitignore
   - .gitattributes
