@@ -13,6 +13,8 @@ setfenv(1, ns.env)
 designing = false
 local stage, gridFrame, guideFrame, handleLayer, dim
 local widgets, pools, handles = {}, {}, {}
+---The design frame drawn for an element (nil when it isn't built)
+function WidgetOf(id) return widgets[id] end
 local handlePool = {}
 local gridLines = {}
 HANDLE_STRATA = "FULLSCREEN"   -- above designs (they're usually MEDIUM to DIALOG)

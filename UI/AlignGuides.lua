@@ -96,6 +96,9 @@ function ShowAlignGuides(moving)
   Walk(function(n)
     if lines >= MAX_LINES or skip[n.id] then return end
     for _, s in ipairs(moving) do if IsInside(n, s.n) then return end end
+    -- only what you can see: not elements on another tab or hidden ones
+    local w = WidgetOf and WidgetOf(n.id)
+    if w and w.IsVisible and not w:IsVisible() then return end
     local ol, or_, ot, ob = RectOf(n)
     if not ol then return end
     local ocx, ocy = (ol + or_) / 2, (ot + ob) / 2

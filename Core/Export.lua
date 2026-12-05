@@ -175,6 +175,50 @@ function DesignBlock(p)
 end
 
 ---The design as Lua code. opts: { style = "function"|"plain", comments = bool, design = bool, fnName }
+-- After the elements: deferred lines, hidden windows, translations, live text, the logic's hooks
+-- and slash commands (one-file and split exports both use this)
+local function EmitTail(body, p, roots, opts)
+  body:FlushAfter()
+  -- an addon starts with its windows closed (the slash command / minimap button opens them),
+  -- before the logic's On Load boxes run
+  if opts.hideRoots then
+    body:Blank()
+    for _, n in ipairs(roots) do body:Line(body:VarOf(n) .. ":Hide() -- shown by the slash command") end
+  end
+  -- the logic window's boxes and cables, as hooks on the elements
+  if TranslationLines then
+    local tr = TranslationLines(body, p)
+    if #tr > 0 then body:Blank(); for _, l in ipairs(tr) do body:Line(l) end end
+  end
+  local live = LiveLines(body, p) -- (first: it may use variables / saved data the logic sets up)
+  local logic, slashes = LogicLines(body, p)
+  if #live > 0 then
+    for _, l in ipairs(live) do logic[#logic + 1] = l end
+  end
+  if #logic > 0 or #slashes > 0 then body:Blank() end
+  for _, l in ipairs(logic) do body:Line(l) end
+  for _, sc in ipairs(slashes) do
+    local key = ("FS_" .. TitleName(p.name, "Design") .. "_" .. (sc.command:gsub("[^%w]", ""))):upper()
+    local cmd = sc.command:sub(1, 1) == "/" and sc.command or ("/" .. sc.command)
+    body:Line("-- Logic: slash command " .. cmd)
+    body:Line("SLASH_" .. key .. "1 = " .. Quote(cmd:lower()))
+    body:Line("SlashCmdList[" .. Quote(key) .. "] = function(msg)")
+    for _, b in ipairs(sc.body) do body:Line(b) end
+    body:Line("end")
+  end
+end
+
+local function HelperLines(helpers)
+  local out = {}
+  for _, key in ipairs({ "Dropdown", "Tabs", "ListPick", "Compare", "MoveItems" }) do
+    if helpers[key] then
+      for line in EXPORT_HELPERS[key]:gmatch("([^\n]*)\n") do out[#out + 1] = line end
+      out[#out + 1] = ""
+    end
+  end
+  return out
+end
+
 function ExportLua(p, opts)
   p = p or project
   opts = opts or {}
@@ -197,34 +241,7 @@ function ExportLua(p, opts)
       if i > 1 then body:Blank() end
       body:Emit(n)
     end
-    body:FlushAfter()
-    -- an addon starts with its windows closed (the slash command / minimap button opens them),
-    -- before the logic's On Load boxes run
-    if opts.hideRoots then
-      body:Blank()
-      for _, n in ipairs(roots) do body:Line(body:VarOf(n) .. ":Hide() -- shown by the slash command") end
-    end
-    -- the logic window's boxes and cables, as hooks on the elements
-    if TranslationLines then
-      local tr = TranslationLines(body, p)
-      if #tr > 0 then body:Blank(); for _, l in ipairs(tr) do body:Line(l) end end
-    end
-    local live = LiveLines(body, p) -- (first: it may use variables / saved data the logic sets up)
-    local logic, slashes = LogicLines(body, p)
-    if #live > 0 then
-      for _, l in ipairs(live) do logic[#logic + 1] = l end
-    end
-    if #logic > 0 or #slashes > 0 then body:Blank() end
-    for _, l in ipairs(logic) do body:Line(l) end
-    for i, sc in ipairs(slashes) do
-      local key = ("FS_" .. TitleName(p.name, "Design") .. "_" .. (sc.command:gsub("[^%w]", ""))):upper()
-      local cmd = sc.command:sub(1, 1) == "/" and sc.command or ("/" .. sc.command)
-      body:Line("-- Logic: slash command " .. cmd)
-      body:Line("SLASH_" .. key .. "1 = " .. Quote(cmd:lower()))
-      body:Line("SlashCmdList[" .. Quote(key) .. "] = function(msg)")
-      for _, b in ipairs(sc.body) do body:Line(b) end
-      body:Line("end")
-    end
+    EmitTail(body, p, roots, opts)
   end)
   project = saved
   if not ok then error(err, 0) end
@@ -237,12 +254,7 @@ function ExportLua(p, opts)
     end
     ctx:Blank()
   end
-  for _, key in ipairs({ "Dropdown", "Tabs", "ListPick", "Compare", "MoveItems" }) do
-    if body.helpers[key] then
-      for line in EXPORT_HELPERS[key]:gmatch("([^\n]*)\n") do ctx.lines[#ctx.lines + 1] = line end
-      ctx:Blank()
-    end
-  end
+  for _, l in ipairs(HelperLines(body.helpers)) do ctx.lines[#ctx.lines + 1] = l end
   if opts.style == "function" then
     ctx:Line("local function " .. fnName .. "()")
     if not body.tableMode then ctx:Line("  local ui = {}") end
