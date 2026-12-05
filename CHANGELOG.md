@@ -4,6 +4,7 @@
 
 - Reset windows (and the first open) no longer puts Elements on top of the Toolbox's bottom buttons. The two split the left side to fit your screen.
 - Properties and Translations: the scroll lists end above the resize grip, so the scrollbar's down button isn't hidden under it.
+- The design at the bottom of exported code (and an addon's Design.lua) is one compact line now, out of your way. Settings has Readable design block if you want it spread out.
 
 ## 0.1.0
 

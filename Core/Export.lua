@@ -153,8 +153,11 @@ function DesignTable(p)
     files = p.files and CopyDeep(p.files) or nil }
 end
 
+-- One compact line by default (it's only there for Import); the Readable design block setting
+-- spreads it over indented lines
 function DesignText(p)
-  return Serialize(DesignTable(p), "  ")
+  local pretty = Settings and Settings().exportDesignPretty
+  return Serialize(DesignTable(p), pretty and "  " or nil)
 end
 
 ---The design on its own, as a Lua file (an exported addon keeps it as Design.lua in its root;

@@ -33,6 +33,7 @@ DEFAULTS = {
   exportStyle = "function",-- "function": wrapped in a Create function; "plain": straight lines
   exportComments = true,   -- comments in exported code
   exportDesign = true,     -- the design itself at the bottom of exported code (Import reads it back)
+  exportDesignPretty = false, -- that design block (and Design.lua) indented over many lines; off = one compact line
   alignGuides = true,      -- while dragging: lines where edges and middles line up, dots where sides meet
   statusBar = true,        -- the bar along the bottom while designing (picked element, snap, last change)
   testPrint = true,        -- test mode: say in chat what you clicked

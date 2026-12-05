@@ -27,6 +27,7 @@ OPTIONS = {
   { "askLast", "Ask to open the last project", "Starting Framesmith asks: open the last project, start a new one, or see them all. Once a session." },
   { "exportComments", "Comments in exported code", "A comment above each element saying what it is." },
   { "exportDesign", "Design at the bottom of exports", "The design as plain table text at the end of exported code, so Import reads it back." },
+  { "exportDesignPretty", "Readable design block", "The design at the bottom of exports (and an addon's Design.lua) spread over many indented lines. Off: one compact line, out of your way." },
   { "codeColors", "Code: colors", "Syntax colors in the code window." },
   { "codeCheck", "Code: check while typing", "The code window compiles your code as you type (nothing runs) and lists problems under it." },
   { "lintGlobals", "Lint: globals", "Warn about globals you set by accident (forgot local?) and names the game doesn't have (typos)." },
@@ -37,7 +38,7 @@ OPTIONS = {
 }
 
 local function Build()
-  local p = Panel("FramesmithSettings", { title = "Framesmith Settings", w = 440, h = 732, key = "settings", strata = "TOOLTIP" })
+  local p = Panel("FramesmithSettings", { title = "Framesmith Settings", w = 440, h = 758, key = "settings", strata = "TOOLTIP" })
   p.solid = true
   SkinPanel(p)
   tinsert(UISpecialFrames, "FramesmithSettings")
