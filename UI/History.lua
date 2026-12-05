@@ -99,7 +99,7 @@ end
 
 function BuildHistory()
   if hist then return hist end
-  local p = Panel("FramesmithHistory", { title = "History", w = 270, h = 150, key = "history", resizable = true, minW = 180, minH = 140, maxW = 400, maxH = 700, strata = TOOL_STRATA })
+  local p = Panel("FramesmithHistory", { title = "History", w = 266, h = 156, key = "history", resizable = true, minW = 180, minH = 140, maxW = 400, maxH = 700, strata = TOOL_STRATA })
   p.close:SetScript("OnClick", function() TogglePanel("history", false) end)
   p.undoB = SmallButton(p, "Undo", 64, function() Undo() end, "Undo", "Ctrl+Z", 20)
   p.undoB:SetPoint("BOTTOMLEFT", 10, 8)

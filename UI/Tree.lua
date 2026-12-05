@@ -171,7 +171,7 @@ end
 
 function BuildTree()
   if tree then return tree end
-  local p = Panel("FramesmithTree", { title = "Elements", w = 310, h = 360, key = "tree", resizable = true, minW = 290, minH = 180, maxW = 460, strata = TOOL_STRATA })
+  local p = Panel("FramesmithTree", { title = "Elements", w = 312, h = 329, key = "tree", resizable = true, minW = 290, minH = 180, maxW = 460, strata = TOOL_STRATA })
   p.close:SetScript("OnClick", function() TogglePanel("tree", false) end)
   p.search = TextField(p, 200, nil)
   p.search:SetPoint("TOPLEFT", 16, -30)

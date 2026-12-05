@@ -116,7 +116,7 @@ local GROUPS = {
   { title = "Controls", types = { "Button", "Checkbox", "Slider", "Dropdown", "EditBox", "RadioGroup", "ColorSwatch", "TextArea" } },
   { title = "Display", types = { "Label", "Texture", "StatusBar", "Line", "ItemSlot", "Model", "PaperDoll" } },
 }
-local TILE_W, TILE_H, COLS = 133, 76, 2 -- two columns that fill the Toolbox (as wide as Elements)
+local TILE_W, TILE_H, COLS = 136, 76, 2 -- two columns that fill the Toolbox (as wide as Elements)
 
 -- each tile shows a small real one of its element (drawn by the same code as the design), at a
 -- size that fits the tile, with short texts
@@ -316,7 +316,7 @@ end
 
 function BuildPalette()
   if palette then return palette end
-  local p = Panel("FramesmithPalette", { title = "Toolbox", w = 310, h = 600, key = "palette", resizable = true, minW = 310, minH = 260, maxW = 400, strata = TOOL_STRATA })
+  local p = Panel("FramesmithPalette", { title = "Toolbox", w = 312, h = 632, key = "palette", resizable = true, minW = 312, minH = 260, maxW = 400, strata = TOOL_STRATA })
   p.close:SetScript("OnClick", function() TogglePanel("palette", false) end)
   p.search = TextField(p, 200, nil)
   p.search:SetPoint("TOPLEFT", 16, -30)
