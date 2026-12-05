@@ -18,6 +18,7 @@ OPTIONS = {
   { "outlines", "Outline every element", "A faint outline around everything, picked or not, so you can see empty frames." },
   { "dropInto", "Drop into frames", "Dropping an element over a frame puts it inside that frame. Hold Alt while dropping to keep it where it was." },
   { "keys", "Keyboard shortcuts", "While designing: arrows move (Shift: a grid step), Delete, Ctrl+Z / Ctrl+Y, Ctrl+C / Ctrl+V, Ctrl+D duplicates, Ctrl+A picks everything, Escape unpicks. Off in combat." },
+  { "alignGuides", "Lined-up guides", "While you drag or resize: when an edge or the middle lines up with another element, a line runs across both and the sides light up. Sides that meet show a gold dotted line." },
   { "statusBar", "Status bar while designing", "A thin bar along the bottom: what's picked (size and spot), snap and grid, how many elements, your last change. It sits between the Elements and History panels." },
   { "testPrint", "Test mode says what you clicked", "In test mode, clicks, ticks and picks are said in chat." },
   { "confirmDelete", "Ask before deleting a project", "Deleting a project can't be undone." },
@@ -114,8 +115,8 @@ local function Build()
   setup:SetPoint("LEFT", tour, "RIGHT", 4, 0)
   local bug = SmallButton(p, "Report a bug", 110, function() p:Hide(); ShowBugReport() end)
   bug:SetPoint("LEFT", setup, "RIGHT", 4, 0)
-  local reset = SmallButton(p, "Put panels back", 130, function() ResetPanels(); if Designing() then ShowTools() end end,
-    "Put panels back", "Toolbar, Add, Elements and Properties back where they started.")
+  local reset = SmallButton(p, "Reset windows", 130, function() ResetPanels(); if Designing() then ShowTools() end end,
+    "Reset windows", "Every Framesmith window and the status bar back where they started, at their first size.")
   reset:SetPoint("BOTTOMLEFT", 18, 14)
   local help = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   help:SetPoint("BOTTOMRIGHT", -16, 18)

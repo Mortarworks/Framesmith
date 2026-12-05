@@ -289,6 +289,7 @@ function DragUpdate()
     PlaceAt(s.n, l, t)
   end
   Changed("drag")
+  if ShowAlignGuides then Safely("align guides", ShowAlignGuides, drag.nodes) end
 end
 
 local function DropTarget(x, y, moving)
@@ -308,6 +309,7 @@ end
 function EndDrag()
   if not drag then return end
   handleLayer:SetScript("OnUpdate", nil)
+  if HideAlignGuides then HideAlignGuides() end
   local d = drag
   drag = nil
   if not d.moved then return end

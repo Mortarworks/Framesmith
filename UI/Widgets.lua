@@ -406,11 +406,12 @@ function PlacePanel(f)
 end
 
 function ResetPanels()
-  if db then db.windows = {} end
+  if db then db.windows = {}; db.statusBarPos = nil end
   for _, f in pairs(panels) do
     if f.fsDefaultW then f:SetSize(f.fsDefaultW, f.fsDefaultH) end
     PlacePanel(f)
   end
+  if RefreshStatusBar then Safely("status bar", RefreshStatusBar) end
 end
 
 ---A themed panel. opts = { title, w, h, key, resizable, minW, minH, maxW, maxH, noClose, strata }

@@ -52,7 +52,7 @@ local function Build()
   end
   filtered = all
 
-  local p = Panel("FramesmithIconPicker", { title = "Pick a picture", w = COLS * CELL + 28, h = LINES * CELL + 150, key = "icons", strata = "TOOLTIP" })
+  local p = Panel("FramesmithIconPicker", { title = "Pick a picture", w = COLS * CELL + 28, h = LINES * CELL + 172, key = "icons", strata = "TOOLTIP" })
   p.solid = true
   SkinPanel(p)
   CloseOnEscape(p)
@@ -113,15 +113,42 @@ local function Build()
   local bottom = -56 - LINES * CELL - 6
   p.prev = SmallButton(p, "<", 30, function() p.page = math.max(1, p.page - 1); p.Draw() end, nil, nil, 20)
   p.prev:SetPoint("TOPLEFT", 14, bottom)
-  p.pageText = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  p.pageText:SetPoint("LEFT", p.prev, "RIGHT", 8, 0)
   p.nextB = SmallButton(p, ">", 30, function() p.page = p.page + 1; p.Draw() end, nil, nil, 20)
   p.nextB:SetPoint("TOPRIGHT", -14, bottom)
+  -- a bar with a handle to drag between the arrows (any page in one go), like a scrollbar
+  p.bar = CreateFrame("Slider", nil, p, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  p.bar:SetOrientation("HORIZONTAL")
+  p.bar:SetHeight(16)
+  p.bar:SetPoint("LEFT", p.prev, "RIGHT", 8, 0)
+  p.bar:SetPoint("RIGHT", p.nextB, "LEFT", -8, 0)
+  if p.bar.SetBackdrop then
+    p.bar:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    p.bar:SetBackdropColor(0, 0, 0, 0.5)
+    p.bar:SetBackdropBorderColor(1, 1, 1, 0.15)
+  end
+  local thumb = p.bar:CreateTexture(nil, "OVERLAY")
+  thumb:SetSize(44, 14)
+  thumb:SetColorTexture(0.9, 0.7, 0.25, 0.85)
+  p.bar:SetThumbTexture(thumb)
+  p.bar:SetMinMaxValues(1, 1)
+  p.bar:SetValueStep(1)
+  if p.bar.SetObeyStepOnDrag then p.bar:SetObeyStepOnDrag(true) end
+  p.bar:SetValue(1)
+  p.bar:SetScript("OnValueChanged", function(_, v)
+    if p.drawing then return end
+    v = math.floor(v + 0.5)
+    if v ~= p.page then p.page = v; p.Draw() end
+  end)
+  TipOn(p.bar, "Pages", "Drag the handle to any page. The mouse wheel over the pictures turns pages too.")
+  p.pageText = p.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  p.pageText:SetPoint("TOP", p.bar, "BOTTOM", 0, -2)
+  p:EnableMouseWheel(true)
+  p:SetScript("OnMouseWheel", function(_, delta) p.page = p.page - delta; p.Draw() end)
   local pathLabel = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  pathLabel:SetPoint("TOPLEFT", 16, bottom - 28)
+  pathLabel:SetPoint("TOPLEFT", 16, bottom - 40)
   pathLabel:SetText("Or any texture path / file ID:")
   p.path = TextField(p, COLS * CELL - 10, function(text) p.chosen = tonumber(text) or text end)
-  p.path:SetPoint("TOPLEFT", 18, bottom - 42)
+  p.path:SetPoint("TOPLEFT", 18, bottom - 54)
   p.useB = SmallButton(p, "Use it", 90, function() p.chosen = tonumber(p.path:GetText()) or p.path:GetText(); p.Use() end, nil, nil, 22)
   p.useB:SetPoint("BOTTOMRIGHT", -14, 12)
   p.cancel = SmallButton(p, "Cancel", 80, function() p:Hide() end, nil, nil, 22)
@@ -142,6 +169,10 @@ local function Build()
       else c:Hide() end
     end
     p.pageText:SetText(p.page .. " / " .. pages)
+    p.drawing = true
+    p.bar:SetMinMaxValues(1, pages)
+    p.bar:SetValue(p.page)
+    p.drawing = nil
     p.count:SetText(#filtered .. " icons")
     p.prev:SetEnabled(p.page > 1)
     p.nextB:SetEnabled(p.page < pages)

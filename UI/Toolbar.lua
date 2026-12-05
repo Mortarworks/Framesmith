@@ -118,7 +118,7 @@ local function PanelsMenu(owner)
   for _, key in ipairs(TOOL_PANELS) do
     items[#items + 1] = { text = labels[key], checked = panels[key] and panels[key]:IsShown(), func = function() TogglePanel(key) end }
   end
-  items[#items + 1] = { text = "Put the panels back", func = function() ResetPanels(); ShowTools() end, tip = "Back to where they started." }
+  items[#items + 1] = { text = "Reset windows", func = function() ResetPanels(); ShowTools() end, tip = "Every window and the status bar back where they started, at their first size." }
   ShowMenu(owner, items)
 end
 

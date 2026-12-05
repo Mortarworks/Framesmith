@@ -26,7 +26,7 @@ local HELP = {
   "/fsm logic  boxes and cables: make it do things without code",
   "/fsm undo, /fsm redo",
   "/fsm grid <size>  grid size (2 to 64)",
-  "/fsm panels  put the panels back where they started",
+  "/fsm panels  reset windows: every window and the status bar back where they started",
   "/fsm tour  a short tour",
   "/fsm setup  the first-open setup again",
   "/fsm options  settings",

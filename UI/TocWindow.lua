@@ -198,20 +198,61 @@ local function Build()
   w.fileText:SetJustifyH("LEFT")
   w.fileText:SetJustifyV("TOP")
   w.fileText:SetWordWrap(false)
+  -- the game shows only the first line of a no-wrap text with line breaks in it, so the file is
+  -- drawn one line per text (fileText keeps the whole thing, hidden, for copying and tests)
+  w.fileText:SetAlpha(0)
+  w.fileLines = {}
   w.fileContent = fcontent
   -- the typing box (over the file while editing)
   local tscroll = CreateFrame("ScrollFrame", nil, file, "UIPanelScrollFrameTemplate")
-  tscroll:SetPoint("TOPLEFT", 8, -8)
+  tscroll:SetPoint("TOPLEFT", 4, -8)
   tscroll:SetPoint("BOTTOMRIGHT", -26, 8)
-  local tbox = CreateFrame("EditBox", nil, tscroll)
+  -- line numbers in the same strip as the plain view, the typing box right of them
+  local holder = CreateFrame("Frame", nil, tscroll)
+  holder:SetSize(300, 100)
+  local tnums = holder:CreateFontString(nil, "OVERLAY", "ChatFontNormal")
+  tnums:SetPoint("TOPLEFT", 0, 0)
+  tnums:SetWidth(22)
+  tnums:SetJustifyH("RIGHT")
+  tnums:SetJustifyV("TOP")
+  tnums:SetTextColor(0.4, 0.42, 0.48)
+  local measure = holder:CreateFontString(nil, "OVERLAY", "ChatFontNormal")
+  measure:SetWordWrap(false)
+  measure:Hide()
+  local tbox = CreateFrame("EditBox", nil, holder)
   tbox:SetMultiLine(true)
   tbox:SetAutoFocus(false)
   tbox:SetFontObject("ChatFontNormal")
-  tbox:SetWidth(300)
+  tbox:SetPoint("TOPLEFT", 34, 0)
+  tbox:SetWidth(266)
   tbox:SetMaxLetters(0)
   tbox:SetScript("OnEscapePressed", function() w.StopTyping() end)
-  tscroll:SetScrollChild(tbox)
-  tscroll:HookScript("OnSizeChanged", function(_, sw) if sw and sw > 0 then tbox:SetWidth(sw) end end)
+  -- one number per line; a line too long for the box wraps, and the rows it wraps onto get none
+  local function Numbers()
+    local text = tbox:GetText() or ""
+    local boxW = math.max(40, tbox:GetWidth() - 4)
+    local lineH = (tnums.GetLineHeight and tnums:GetLineHeight()) or 14
+    if not lineH or lineH <= 0 then lineH = 14 end
+    local out, rows = {}, 0
+    local k = 0
+    for line in (text .. "\n"):gmatch("(.-)\n") do
+      k = k + 1
+      measure:SetText(line ~= "" and line or " ")
+      local wrap = math.max(1, math.ceil((measure:GetStringWidth() or 0) / boxW))
+      out[#out + 1] = tostring(k)
+      for _ = 2, wrap do out[#out + 1] = " " end
+      rows = rows + wrap
+    end
+    tnums:SetText(table.concat(out, "\n"))
+    tnums:SetHeight(rows * lineH + 4)
+    holder:SetHeight(math.max(40, rows * lineH + 10))
+  end
+  tbox:HookScript("OnTextChanged", function() Safely("toc numbers", Numbers) end)
+  tscroll:SetScrollChild(holder)
+  tscroll:HookScript("OnSizeChanged", function(_, sw)
+    if sw and sw > 0 then holder:SetWidth(sw); tbox:SetWidth(sw - 34); Safely("toc numbers", Numbers) end
+  end)
+  w.typeNums = tnums
   tscroll:EnableMouse(true)
   tscroll:SetScript("OnMouseDown", function() tbox:SetFocus() end)
   tscroll:Hide()
@@ -349,6 +390,8 @@ local function Build()
     w.fileHead:SetText(folder .. ".toc")
     local colored, count = ColoredToc(BuildToc(project))
     w.fileText:SetText(colored)
+    local lines = {}
+    for line in (colored .. "\n"):gmatch("(.-)\n") do lines[#lines + 1] = line end
     local nums = {}
     for k = 1, count do nums[k] = tostring(k) end
     w.lineNums:SetText(table.concat(nums, "\n"))
@@ -356,6 +399,23 @@ local function Build()
     local lineH = (w.fileText.GetLineHeight and w.fileText:GetLineHeight()) or 0
     if not lineH or lineH <= 0 then lineH = 14 end
     w.fileText:SetHeight(count * lineH + 4)
+    for k = 1, math.max(#lines, #w.fileLines) do
+      local fs = w.fileLines[k]
+      if not fs and lines[k] then
+        fs = w.fileContent:CreateFontString(nil, "OVERLAY", "ChatFontNormal")
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(false)
+        w.fileLines[k] = fs
+      end
+      if fs then
+        fs:ClearAllPoints()
+        fs:SetPoint("TOPLEFT", w.fileContent, "TOPLEFT", 34, -(k - 1) * lineH)
+        fs:SetPoint("TOPRIGHT", w.fileContent, "TOPRIGHT", 0, -(k - 1) * lineH)
+        fs:SetHeight(lineH)
+        fs:SetText(lines[k] or "")
+        fs:SetShown(lines[k] ~= nil)
+      end
+    end
     w.lineNums:SetHeight(count * lineH + 4)
     w.fileContent:SetHeight(math.max(40, count * lineH + 10))
   end
