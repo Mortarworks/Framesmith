@@ -1,49 +1,60 @@
 # Framesmith
 
-Build addon windows right on the game screen, make them do things without writing code, try them out, and get clean Lua (or a whole addon) out the other end.
+**Build addon windows right on the game screen. No code needed (but it's there if you want it).**
 
-## Design
+Drag buttons, bars, lists and windows onto your screen, hook them up with boxes and cables, hit Test to try it for real, then export a working addon.
 
-- Drag elements around the real game screen, resize them from any side, snap to the grid lines you see (2 to 64 px).
-- Frames, windows, buttons, labels, checkboxes, text boxes, bars, pictures, dividers, sliders, dropdowns, scroll lists, tabs.
-- Ready-made pieces: a settings window, a yes / no dialog, a unit frame, an action bar, a list window, a tabbed window, an info box.
-- Put things inside frames (drop them on it, or drag rows in the Elements tree), anchor them to any point of their frame or another element.
-- Properties for everything: text, fonts, colors (with a color picker), pictures (icon picker with search), tooltips, layer, start hidden.
-- As many projects as you want, undo and redo, copy and paste, Ctrl-click several, line up, spread out, same size, arrow-key nudge.
+## How it works
 
-## Logic, no code needed
+1. **Design it.** Type `/fsm`. Drag elements out of the Toolbox onto your screen, move and resize them, everything snaps to a grid.
+2. **Make it do things.** Open Logic and connect boxes: *when this button is clicked, show that window*. Every box shows the Lua it turns into.
+3. **Try it.** Press Test and your design works for real. Escape puts everything back.
+4. **Get it out.** Export a `.lua` file, a whole addon (`.toc` and all), or a string to share.
 
-Boxes and cables: a **When** box (clicked, changed, shown, hidden, the addon loads, a slash command) cabled to **Do** boxes (show, hide, set text, set value, tick, say in chat, play a sound, wait, run your own Lua) and **If** boxes (if ticked, if shown). Test mode runs it, and the export writes it as plain Lua.
+New to it? Open a **Sample** (`/fsm sample`) and poke around. The **Showcase** sample uses everything.
 
-## Code window
+## What you get
 
-A Lua editor in the game with colors and line numbers. It checks your code as you type (nothing runs until you press Run) and warns about globals you set by accident, typos in game functions, unused locals and frames that will never show.
+**Designing**
+- 19 elements: windows, buttons, labels, checkboxes, text boxes, sliders, dropdowns, scroll lists, tabs, bars, item slots, 3D models, a paperdoll and more
+- Ready-made pieces: settings window, yes / no dialog, unit frame, action bar, list window
+- Undo history, copy and paste, line up and space out, anchors, styles you can reuse
 
-## Your addon's .toc
+**Logic (no code)**
+- Events: clicks, slash commands, game events (level up, combat, bags, mail...), timers
+- Actions: show / hide, set text, chat, sounds, variables, saved data, move items to the bank, AH search
+- Text that fills itself in: `{player.name}`, `{gold}`, `{zone}`, `{bags.free}` and more
 
-Every field filled in for you (the game's version, your name, saved data named after the addon), shown the way the AddOns list will show it, the file itself with a Copy button, and ready-made templates for common kinds of addons.
+**Testing**
+- Test mode, or run it live with no /reload
+- Watch the game's events as they happen
+- Reload button that brings you back right where you were
 
-## Test and export
+**Exporting**
+- Clean, commented Lua, or a full addon with its `.toc` filled in for you
+- Translations, a minimap button, release files for CurseForge
+- Import it back any time and keep working
 
-- Test mode: your design works for real, then goes back the way you left it.
-- Export as a .lua file, a whole starter addon (.toc and .lua with a slash command, plus a Design.lua so you can keep working on it), or a string to share. Import reads them all back, and nothing in them ever runs.
+**For coders**
+- A Lua editor in game with colors, error checks and a Run button
 
 ## Getting the files out
 
-The game can't save files, so copy the code from the Export window into your addon's files, or let Framesmith Companion (below) write them for you.
+The game can't save files, so you copy the code from the Export window.
 
-## Framesmith Companion (optional, Windows)
-
-Framesmith works fully on its own. If you want, the free and open source Companion writes your exports straight into AddOns, sends Design.lua edits back into the game, and opens your addon in your code editor. Its Advanced mode adds Addon Mockery test runs, game errors opened at the right line, .toc and Lua checks, and release zips. One exe, no installer, it updates itself: github.com/Mortarworks/FramesmithCompanion/releases
-
-## Easy or deep
-
-Simple and Advanced modes, a setup the first time and a short tour. Classic and Modern looks. A Settings window for the grid, lines, shortcuts, export comments, each lint check and more. Keyboard shortcuts only work while your mouse is over the design, so they never get in the way of playing.
+Or skip the copying with **Framesmith Companion**, a free Windows app that writes your exports straight into your AddOns folder and opens them in your code editor. It's optional; Framesmith works fine without it.
+Get it: github.com/Mortarworks/FramesmithCompanion/releases
 
 ## Commands
 
-/fsm starts designing (there's a minimap button and key bindings too). /fsm help shows the rest: test, projects, new, open, add, template, export, import, code, toc, logic, undo, redo, grid, options, tour, setup, bug.
+- `/fsm` opens Framesmith (there's a minimap button too)
+- `/fsm help` lists everything else
 
-The only thing it sends to other players is its version number, so it can tell you when a newer one is out.
+## Good to know
+
+- Simple and Advanced modes, and a short tour the first time
+- Keyboard shortcuts only work while your mouse is over your design, so they never get in the way of playing
+- Nothing you import ever runs; it's only read
+- The only thing it sends to other players is its version number, so it can tell you when there's a new one
 
 Made for WoW Forever.
