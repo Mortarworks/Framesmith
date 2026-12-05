@@ -48,7 +48,7 @@ function BugReportText()
   return table.concat(lines, "\n")
 end
 
-function ShowCopyBox(titleText, hintText, text)
+function ShowCopyBox(titleText, hintText, text, height)
   if not win then
     local w = Panel("FramesmithBugWindow", { title = "", w = 520, h = 340, key = "bug", strata = "TOOLTIP" })
     w.solid = true
@@ -60,7 +60,9 @@ function ShowCopyBox(titleText, hintText, text)
     w.hint:SetJustifyH("LEFT")
     local scroll = CreateFrame("ScrollFrame", nil, w, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", w.hint, "BOTTOMLEFT", 2, -8)
-    scroll:SetPoint("BOTTOMRIGHT", -34, 14)
+    scroll:SetPoint("BOTTOMRIGHT", -34, 42)
+    w.ok = SmallButton(w, "Okay", 90, function() w:Hide() end, nil, nil, 22)
+    w.ok:SetPoint("BOTTOMRIGHT", -14, 12)
     local box = CreateFrame("EditBox", nil, scroll)
     box:SetMultiLine(true)
     box:SetAutoFocus(false)
@@ -71,6 +73,7 @@ function ShowCopyBox(titleText, hintText, text)
     w.box = box
     win = w
   end
+  win:SetHeight(height or 340)
   win.title:SetText(titleText)
   win.hint:SetText(hintText)
   win.box:SetText(text)

@@ -151,7 +151,7 @@ function ShowCompanionInfo()
   else
     hint = "Framesmith Companion hasn't run on this PC. It's optional (free, Windows): it writes your saved exports into AddOns for you. Framesmith works fully without it. Ctrl+C the link:"
   end
-  ShowCopyBox("Framesmith Companion", hint, COMPANION_URL)
+  ShowCopyBox("Framesmith Companion", hint, COMPANION_URL, 150)
 end
 
 local function BuildImport()
