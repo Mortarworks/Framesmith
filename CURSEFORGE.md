@@ -6,6 +6,8 @@ I've wanted to make this addon forever, forever allowed me to do that!
 
 Drag buttons, bars, lists and windows onto your screen, hook them up with boxes and cables, hit Test to try it for real, then export a working addon.
 
+You don't need to know Lua. If you do, every box shows its code and you can write your own.
+
 ## How it works
 
 1. **Design it.** Type `/fsm`. Drag elements out of the Toolbox onto your screen, move and resize them, everything snaps to a grid.
@@ -28,6 +30,16 @@ You snap boxes together like a flowchart:
 Drag a cable from one box to the next and read it top to bottom: "When the Close button is clicked, hide the window." Each box shows the Lua it turns into, so if you want to learn to code, you can see how it's done. Press **Test** and it all runs for real.
 
 ![Logic: boxes and cables, no code](https://raw.githubusercontent.com/Mortarworks/Framesmith/main/docs/images/2-logic.png)
+
+**Text that fills itself in.** Put things like `{player.name}` or `{gold}` in any label, button or chat message and the game fills them in. A label that says `Hi {player.name}, you have {gold}` shows your real name and gold. The `{}` button lists every one.
+
+## Playing with what you made
+
+1. **File > Export**, then the **Addon** tabs. Framesmith writes the `.toc` and the code for you.
+2. Make a folder with your addon's name in `World of Warcraft\_forever_\Interface\AddOns`, and save each file from the Export window into it, with the names it shows.
+3. Restart the game. Your addon is in the AddOns list like any other.
+
+The Companion (below) does step 2 for you.
 
 ## Framesmith Companion (free Windows app, optional)
 
