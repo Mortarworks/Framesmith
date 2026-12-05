@@ -1,6 +1,6 @@
 # Framesmith changelog
 
-## Unreleased: 0.1.1
+## 0.1.1
 
 - An online guide with a tutorial that builds a whole addon: Help > Guide (website) or /fsm guide gives you the link. /fsm about shows it too.
 - Reset windows (and the first open) no longer puts Elements on top of the Toolbox's bottom buttons. The two split the left side to fit your screen.
