@@ -201,15 +201,15 @@ GAME_TOKENS = {
     "(function() local n = 0 for b = 0, 4 do n = n + (C_Container.GetContainerNumFreeSlots(b) or 0) end return n end)()" },
   ["bags.slots"] = { function() local n = 0 for b = 0, 4 do n = n + ((C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerNumSlots(b)) or 0) end return n end,
     "(function() local n = 0 for b = 0, 4 do n = n + (C_Container.GetContainerNumSlots(b) or 0) end return n end)()" },
-  ["money"] = { function() return GetCoinText and GetCoinText(GetMoney and GetMoney() or 0, " ") or "" end, "GetCoinText(GetMoney(), \" \")" },
+  ["money"] = { function() return C_CurrencyInfo and C_CurrencyInfo.GetCoinText and C_CurrencyInfo.GetCoinText(GetMoney and GetMoney() or 0, " ") or "" end, "C_CurrencyInfo.GetCoinText(GetMoney(), \" \")" },
   ["mail.count"] = { function() return GetInboxNumItems and (GetInboxNumItems()) or 0 end, "(GetInboxNumItems())" },
   ["mail.new"] = { function() return (HasNewMail and HasNewMail()) and "yes" or "no" end, "(HasNewMail() and \"yes\" or \"no\")" },
 }
 -- {count.ITEMID}: how many you carry; {total.ITEMID}: with the bank
 local function ItemToken(key)
   local kind, id = key:match("^(%a+)%.(%d+)$")
-  if kind == "count" then return function() return GetItemCount and GetItemCount(tonumber(id)) or 0 end, "GetItemCount(" .. id .. ")" end
-  if kind == "total" then return function() return GetItemCount and GetItemCount(tonumber(id), true) or 0 end, "GetItemCount(" .. id .. ", true)" end
+  if kind == "count" then return function() return C_Item and C_Item.GetItemCount and C_Item.GetItemCount(tonumber(id)) or 0 end, "C_Item.GetItemCount(" .. id .. ")" end
+  if kind == "total" then return function() return C_Item and C_Item.GetItemCount and C_Item.GetItemCount(tonumber(id), true) or 0 end, "C_Item.GetItemCount(" .. id .. ", true)" end
 end
 LogicItemToken = ItemToken
 GAME_TOKEN_ORDER = { "player.name", "player.level", "player.health", "player.healthmax", "player.power", "player.class",

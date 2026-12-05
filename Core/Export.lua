@@ -9,6 +9,14 @@ ns.env = ns.env or setmetatable({ ADDON = ADDON, ns = ns }, { __index = _G })
 setfenv(1, ns.env)
 
 DESIGN_TAG = "Framesmith design"
+
+---The code without the design block at its bottom (just the Lua, for the code window)
+function StripDesign(text)
+  text = text or ""
+  local at = text:find("%-%-%[=*%[ " .. DESIGN_TAG)
+  if not at then return text end
+  return (text:sub(1, at - 1):gsub("%s+$", "")) .. "\n"
+end
 local MAX_LOCALS = 150 -- Lua allows 200 locals in one function; bigger designs keep them in a table
 
 local Ctx = {}

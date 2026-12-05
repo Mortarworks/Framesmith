@@ -215,7 +215,7 @@ local function Build()
   end
   w.fromExport = Btn("From export", 100, function()
     EnsureProject()
-    w.box:SetText(ExportLua(project))
+    w.box:SetText(StripDesign(ExportLua(project)))
     w.box:SetCursorPosition(0)
     Refresh(w)
   end, "From export", "Puts your design's exported code in here (the open project).")

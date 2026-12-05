@@ -76,7 +76,7 @@ local function BuildExport()
   p.companion:SetPoint("LEFT", p.selectAll, "RIGHT", 6, 0)
   p.toCode = SmallButton(p, "Open in code window", 150, function()
     local text = p.box:GetText() or ""
-    ShowCode(text)
+    ShowCode(StripDesign(text))
   end, "Open in code window", "This code in the code window: edit it with colors and a live check, run it, or import its design back.")
   p.toCode:SetPoint("BOTTOMRIGHT", -24, 12)
   p.editToc = SmallButton(p, "Edit the .toc", 110, function() ShowToc() end, "Edit the .toc",

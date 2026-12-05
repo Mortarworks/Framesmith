@@ -1084,7 +1084,7 @@ Define({
     f.itemID = tonumber(P(node, "item")) or 6948
     f.icon:SetTexture(ItemIcon(f.itemID))
     f.countText:SetShown(P(node, "count") and true or false)
-    f.countText:SetText(GetItemCount and GetItemCount(f.itemID) or "")
+    f.countText:SetText(C_Item and C_Item.GetItemCount and C_Item.GetItemCount(f.itemID) or "")
   end,
   emit = function(ctx, node, v, parent)
     local id = tonumber(P(node, "item")) or 6948
@@ -1097,7 +1097,7 @@ Define({
     if P(node, "count") then
       ctx:Line(v .. ".countText = " .. v .. ":CreateFontString(nil, \"OVERLAY\", \"NumberFontNormal\")")
       ctx:Line(v .. ".countText:SetPoint(\"BOTTOMRIGHT\", -2, 2)")
-      ctx:Line(v .. ".countText:SetText(GetItemCount(" .. id .. "))")
+      ctx:Line(v .. ".countText:SetText(C_Item.GetItemCount(" .. id .. "))")
     end
     ctx:Line(v .. ":SetScript(\"OnEnter\", function(self)")
     ctx:Line("  GameTooltip:SetOwner(self, \"ANCHOR_RIGHT\")")

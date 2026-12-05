@@ -340,13 +340,15 @@ function LintCode(code, opts)
   if pendingLocals then for _, n in ipairs(pendingLocals.names) do Declare(n.text, n.line) end end
 
   -- names the game doesn't have (and the code never sets)
+  LOAD_LATER = LOAD_LATER or { AuctionHouseFrame = true, MerchantFrame = true, MailFrame = true, ProfessionsFrame = true, GuildBankFrame = true }
   if opts.unknown ~= false then
     local names = {}
     for name in pairs(readGlobals) do names[#names + 1] = name end
     table.sort(names)
     for _, name in ipairs(names) do
       local r = readGlobals[name]
-      local exists = rawget(_G, name) ~= nil or (ns.env and rawget(ns.env, name) ~= nil)
+      -- windows the game loads later (the Auction House) count as there
+      local exists = rawget(_G, name) ~= nil or (ns.env and rawget(ns.env, name) ~= nil) or LOAD_LATER[name]
       if not exists and not setGlobals[name] and not name:match("^C_") then
         result.kinds[r.index] = "unknown"
         Add(r.line, "warning", ("%s isn't in the game (typo, or set somewhere else?)"):format(name))
