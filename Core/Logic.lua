@@ -178,15 +178,24 @@ GAME_EVENTS = {
 }
 
 -- game info for text: {player.name}, {zone}... (what it is in test mode, and the Lua in the export)
+-- On Forever UnitName gives the first name and the surname apart ("Archmage", "Naage"): the full
+-- name is both
+local function FullName(unit)
+  local first, last = UnitName(unit)
+  if not first then return "" end
+  return (last and last ~= "") and (first .. " " .. last) or first
+end
+local FULL_NAME_LUA = "(function(u) local a, b = UnitName(u) if not a then return \"\" end return (b and b ~= \"\") and (a .. \" \" .. b) or a end)(%q)"
 GAME_TOKENS = {
-  ["player.name"] = { function() return UnitName("player") or "" end, "(UnitName(\"player\") or \"\")" },
+  ["player.name"] = { function() return FullName("player") end, FULL_NAME_LUA:format("player") },
   ["player.level"] = { function() return UnitLevel("player") or 0 end, "UnitLevel(\"player\")" },
   ["player.health"] = { function() return UnitHealth("player") or 0 end, "UnitHealth(\"player\")" },
   ["player.healthmax"] = { function() return UnitHealthMax("player") or 0 end, "UnitHealthMax(\"player\")" },
   ["player.power"] = { function() return UnitPower("player") or 0 end, "UnitPower(\"player\")" },
+  ["player.powermax"] = { function() return UnitPowerMax("player") or 0 end, "UnitPowerMax(\"player\")" },
   ["player.class"] = { function() return (UnitClass("player")) or "" end, "(UnitClass(\"player\"))" },
   ["player.race"] = { function() return (UnitRace("player")) or "" end, "(UnitRace(\"player\"))" },
-  ["target.name"] = { function() return UnitName("target") or "" end, "(UnitName(\"target\") or \"\")" },
+  ["target.name"] = { function() return FullName("target") end, FULL_NAME_LUA:format("target") },
   ["target.level"] = { function() return UnitLevel("target") or 0 end, "UnitLevel(\"target\")" },
   ["target.health"] = { function() return UnitHealth("target") or 0 end, "UnitHealth(\"target\")" },
   ["zone"] = { function() return GetZoneText and GetZoneText() or "" end, "GetZoneText()" },
@@ -489,20 +498,74 @@ end
 
 ---Fill in {value}, {args}, {var.name}, {saved.name}, {player.name} (and the other game info),
 ---{elementName}; anything else stays as typed
+-- Some game values are "secret" on Forever (health, power...): an addon may show them (SetText,
+-- SetFormattedText, a bar's SetValue) but can't join them into a string or do math with them.
+local function IsSecret(v) return issecretvalue ~= nil and issecretvalue(v) or false end
+LogicIsSecret = IsSecret
+
+-- one {key} as its value (raw: may be a secret), or nil when it isn't a known key
+local function TokenRaw(key, src)
+  if key == "value" then local v = SourceValue(src) return v ~= nil and v or "" end
+  if key == "args" then local _, a = SourceValue(src) return a or "" end
+  local var = key:match("^var%.(.+)$")
+  if var then return LOGIC_VARS[var] or "" end
+  local sv = key:match("^saved%.(.+)$")
+  if sv then local v = LogicTestSaved()[sv] return v ~= nil and v or "" end
+  if GAME_TOKENS[key] then local ok, v = pcall(GAME_TOKENS[key][1]) return ok and v or "" end
+  local itemFn = ItemToken(key)
+  if itemFn then local ok, v = pcall(itemFn) return ok and v or 0 end
+  local n = NodeByName(key)
+  if n then return LogicValueOf(n) end
+end
+
+---Fill in {value}, {args}, {var.name}, {saved.name}, {player.name} (and the other game info),
+---{elementName}; anything else stays as typed. A secret value shows as ? here (use LogicSetText
+---to show it for real).
 function LogicFill(text, src)
   return (tostring(text or ""):gsub("{([%w_%.]+)}", function(key)
-    if key == "value" then local v = SourceValue(src) return v ~= nil and tostring(v) or "" end
-    if key == "args" then local _, a = SourceValue(src) return tostring(a or "") end
-    local var = key:match("^var%.(.+)$")
-    if var then return tostring(LOGIC_VARS[var] or "") end
-    local sv = key:match("^saved%.(.+)$")
-    if sv then local v = LogicTestSaved()[sv] return v ~= nil and tostring(v) or "" end
-    if GAME_TOKENS[key] then local ok, v = pcall(GAME_TOKENS[key][1]) return ok and tostring(v) or "" end
-    local itemFn = ItemToken(key)
-    if itemFn then local ok, v = pcall(itemFn) return ok and tostring(v) or "0" end
-    local n = NodeByName(key)
-    if n then return LogicValueOf(n) end
+    local v = TokenRaw(key, src)
+    if v == nil then return nil end
+    if IsSecret(v) then return "?" end
+    return tostring(v)
   end))
+end
+
+---The text as a format ("%s" for each {key}) and its values, secrets left as they are
+function LogicFillFormat(text, src)
+  local args = {}
+  local fmt = tostring(text or ""):gsub("%%", "%%%%"):gsub("{([%w_%.]+)}", function(key)
+    local v = TokenRaw(key, src)
+    if v == nil then return nil end
+    args[#args + 1] = v
+    return "%s"
+  end)
+  return fmt, args
+end
+
+---Put text with {keys} on a font string or button: secret values go through SetFormattedText,
+---the only way the game lets an addon show them
+function LogicSetText(target, text, src)
+  if not (target and target.SetText) then return end
+  local fmt, args = LogicFillFormat(text, src)
+  local secret = false
+  for _, v in ipairs(args) do if IsSecret(v) then secret = true break end end
+  if secret and target.SetFormattedText then
+    target:SetFormattedText(fmt, unpack(args))
+  else
+    target:SetText(LogicFill(text, src))
+  end
+end
+
+---A Live value for a bar: a lone {key} gives its value as it is (secret or not, SetValue takes
+---it); anything else becomes a number
+function LogicBarValue(text, fallback)
+  local key = tostring(text or ""):match("^%s*{([%w_%.]+)}%s*$")
+  if key then
+    local v = TokenRaw(key, nil)
+    if v ~= nil and (IsSecret(v) or type(v) == "number") then return v end
+    return tonumber(v) or fallback
+  end
+  return tonumber(LogicFill(text, nil)) or fallback
 end
 
 -- put a value into an element (Load Value)
@@ -535,7 +598,7 @@ function LogicRunFrom(g, box, depth, src)
     LogicFire(f:IsShown() and "shown" or "hidden", el.id)
   elseif k == "settext" and f then
     local target = rawget(f, "fs") or rawget(f, "edit") or rawget(f, "label") or rawget(f, "titleText") or f
-    if target.SetText then target:SetText(LogicFill(v.text, src)) end
+    LogicSetText(target, v.text, src)
   elseif k == "print" then Print("|cff40ff40[Test]|r " .. LogicFill(v.text, src))
   elseif k == "setvar" and v.key then
     local val = LogicFill(v.text, src)
@@ -766,6 +829,35 @@ end
 
 function LogicTextExpr(ctx, text, src) return TextExpr(ctx, text, src) end
 
+-- How exported code puts text with {keys} on something: SetFormattedText with the values as they
+-- are (some are secret on Forever: health, power... they can only be shown, never joined into a
+-- string). Text without keys: plain SetText.
+local function SetTextCall(ctx, target, text, src)
+  text = tostring(text or "")
+  local fmt, args, pos = {}, {}, 1
+  for s, key, e in text:gmatch("(){([%w_%.]+)}()") do
+    local expr = TokenExpr(ctx, key, src)
+    if expr then
+      fmt[#fmt + 1] = text:sub(pos, s - 1):gsub("%%", "%%%%")
+      fmt[#fmt + 1] = "%s"
+      args[#args + 1] = expr
+      pos = e
+    end
+  end
+  if #args == 0 then return target .. ":SetText(" .. Quote(text) .. ")" end
+  fmt[#fmt + 1] = text:sub(pos):gsub("%%", "%%%%")
+  return target .. ":SetFormattedText(" .. Quote(table.concat(fmt)) .. ", " .. table.concat(args, ", ") .. ")"
+end
+LogicSetTextCall = SetTextCall
+
+-- a bar's Live value as Lua: a lone {key} as it is (SetValue takes secrets), else a number
+local function BarExpr(ctx, text, fallback)
+  local key = tostring(text or ""):match("^%s*{([%w_%.]+)}%s*$")
+  local expr = key and TokenExpr(ctx, key, nil)
+  if expr and not expr:find("^tostring%(") and not expr:find(":GetText%(%)$") then return "(" .. expr .. " or " .. fallback .. ")" end
+  return "(tonumber(" .. TextExpr(ctx, text, nil) .. ") or " .. fallback .. ")"
+end
+
 ---Live text / bar values (the Live properties) as Lua: one ticker for all of them, twice a second
 function LiveLines(ctx, p)
   local inner = {}
@@ -777,14 +869,14 @@ function LiveLines(ctx, p)
     local var = ctx:VarOf(n)
     local live = n.props and n.props.live
     if (n.type == "Label" or n.type == "Button") and type(live) == "string" and live ~= "" then
-      inner[#inner + 1] = "  " .. var .. ":SetText(" .. TextExpr(ctx, live, nil) .. ")"
+      inner[#inner + 1] = "  " .. SetTextCall(ctx, var, live, nil)
     elseif n.type == "StatusBar" then
       local lv, lm = n.props and n.props.liveValue, n.props and n.props.liveMax
       if type(lm) == "string" and lm ~= "" then
-        inner[#inner + 1] = "  " .. var .. ":SetMinMaxValues(" .. tostring(Prop(n, "min") or 0) .. ", tonumber(" .. TextExpr(ctx, lm, nil) .. ") or " .. tostring(Prop(n, "max") or 100) .. ")"
+        inner[#inner + 1] = "  " .. var .. ":SetMinMaxValues(" .. tostring(Prop(n, "min") or 0) .. ", " .. BarExpr(ctx, lm, tostring(Prop(n, "max") or 100)) .. ")"
       end
       if type(lv) == "string" and lv ~= "" then
-        inner[#inner + 1] = "  " .. var .. ":SetValue(tonumber(" .. TextExpr(ctx, lv, nil) .. ") or 0)"
+        inner[#inner + 1] = "  " .. var .. ":SetValue(" .. BarExpr(ctx, lv, "0") .. ")"
       end
     end
   end
@@ -805,13 +897,13 @@ function UpdateLiveWidgets()
     if f and n.props then
       if (n.type == "Label" or n.type == "Button") and type(n.props.live) == "string" and n.props.live ~= "" then
         local target = rawget(f, "fs") or f
-        if target.SetText then target:SetText(LogicFill(n.props.live, nil)) end
+        LogicSetText(target, n.props.live, nil)
       elseif n.type == "StatusBar" then
         if type(n.props.liveMax) == "string" and n.props.liveMax ~= "" and f.SetMinMaxValues then
-          f:SetMinMaxValues(Prop(n, "min") or 0, tonumber(LogicFill(n.props.liveMax, nil)) or Prop(n, "max") or 100)
+          f:SetMinMaxValues(Prop(n, "min") or 0, LogicBarValue(n.props.liveMax, Prop(n, "max") or 100))
         end
         if type(n.props.liveValue) == "string" and n.props.liveValue ~= "" and f.SetValue then
-          f:SetValue(tonumber(LogicFill(n.props.liveValue, nil)) or 0)
+          f:SetValue(LogicBarValue(n.props.liveValue, 0))
         end
       end
     end
@@ -843,11 +935,12 @@ local function Statements(ctx, g, box, indent, depth, out, src)
   elseif k == "toggle" and var then L(var .. ":SetShown(not " .. var .. ":IsShown())")
   elseif k == "settext" and var then
     local tx = TextExpr(ctx, v.text, src)
-    if el.type == "Checkbox" then L(var .. ".label:SetText(" .. tx .. ")")
+    if el.type == "Checkbox" then L(SetTextCall(ctx, var .. ".label", v.text, src))
     elseif el.type == "TextArea" then L(var .. ".edit:SetText(" .. tx .. ")")
     elseif el.type == "Window" then
-      L((Prop(el, "template") == "BasicFrameTemplateWithInset" and (var .. ".TitleText:SetText(") or (var .. ":SetTitle(")) .. tx .. ")")
-    else L(var .. ":SetText(" .. tx .. ")") end
+      if Prop(el, "template") == "BasicFrameTemplateWithInset" then L(SetTextCall(ctx, var .. ".TitleText", v.text, src))
+      else L(var .. ":SetTitle(" .. tx .. ")") end
+    else L(SetTextCall(ctx, var, v.text, src)) end
   elseif k == "print" then L("print(" .. TextExpr(ctx, v.text, src) .. ")")
   elseif k == "setvar" and v.key then
     ctx.usesVars = true

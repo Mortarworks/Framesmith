@@ -37,13 +37,23 @@ TEMPLATES = {
       return f
     end },
   { key = "unitframe", label = "Unit frame", icon = "Interface\\Icons\\Spell_Holy_PowerWordShield", simple = true,
-    tip = "Portrait, name, health and mana bars.",
+    tip = "Like the game's own: a round portrait in a gold ring, the level in a badge, the name, health and mana, all kept up to date.",
     make = function(parent)
-      local f = Add("Frame", parent, "unitFrame", nil, nil, 232, 64, { backdrop = "tooltip" })
-      Add("Texture", f, "portrait", 8, -8, 48, 48, { texture = "Interface\\Icons\\INV_Misc_Head_Human_01" })
-      Add("Label", f, "unitName", 64, -6, 160, 16, { text = "Unit name", justifyH = "LEFT", font = "GameFontNormalSmall" })
-      Add("StatusBar", f, "health", 64, -24, 160, 16, { value = 80, color = { 0.15, 0.75, 0.2, 1 } })
-      Add("StatusBar", f, "mana", 64, -42, 160, 12, { value = 60, color = { 0.2, 0.4, 0.95, 1 }, showText = false })
+      local GOLD = { 0.85, 0.66, 0.25, 1 }
+      local WHITE = "Interface\\Buttons\\WHITE8X8"
+      local f = Add("Frame", parent, "unitFrame", nil, nil, 250, 78, { backdrop = "none" })
+      -- the bars, in a box with a gold edge
+      local box = Add("Frame", f, "bars", 56, -12, 190, 52, { backdrop = "flat", bg = { 0.05, 0.05, 0.07, 0.9 }, edge = GOLD })
+      Add("Label", box, "unitName", 4, -3, 182, 14, { text = "Unit name", live = "{player.name}", justifyH = "CENTER", font = "GameFontNormalSmall" })
+      Add("StatusBar", box, "health", 4, -19, 182, 14, { value = 80, color = { 0.15, 0.75, 0.2, 1 }, liveValue = "{player.health}", liveMax = "{player.healthmax}" })
+      Add("StatusBar", box, "mana", 4, -36, 182, 10, { value = 60, color = { 0.2, 0.4, 0.95, 1 }, showText = false, liveValue = "{player.power}", liveMax = "{player.powermax}" })
+      -- the portrait: a gold circle with the face cut round on top
+      Add("Texture", f, "ring", 0, 0, 66, 66, { texture = WHITE, tint = GOLD, round = true, crop = false })
+      Add("Texture", f, "portrait", 3, -3, 60, 60, { texture = "Interface\\Icons\\INV_Misc_Head_Human_01", portrait = "player", round = true })
+      -- the level, in a small round badge
+      Add("Texture", f, "levelRing", 0, -50, 26, 26, { texture = WHITE, tint = GOLD, round = true, crop = false })
+      Add("Texture", f, "levelBg", 2, -52, 22, 22, { texture = WHITE, tint = { 0.12, 0.08, 0.06, 1 }, round = true, crop = false })
+      Add("Label", f, "level", 2, -52, 22, 22, { text = "60", live = "{player.level}", justifyH = "CENTER", font = "GameFontHighlightSmall" })
       return f
     end },
   { key = "actionbar", label = "Action bar", icon = "Interface\\Icons\\Ability_Warrior_Charge",

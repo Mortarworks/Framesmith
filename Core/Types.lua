@@ -476,6 +476,9 @@ Define({
     { key = "texture", label = "Picture", kind = "texture", default = "Interface\\Icons\\INV_Misc_QuestionMark" },
     { key = "tint", label = "Tint", kind = "color", default = { 1, 1, 1, 1 } },
     { key = "crop", label = "Trim icon edge", kind = "bool", default = true, tip = "Cuts the thin border off icons." },
+    { key = "round", label = "Round", kind = "bool", default = false, tip = "Cut to a circle (like a portrait)." },
+    { key = "portrait", label = "Portrait of", kind = "choice", choices = { "", "player", "target", "focus", "pet", "party1" }, default = "",
+      tip = "Shows that unit's face instead of the picture, kept up to date. Empty: the picture." },
     { key = "gray", label = "Gray", kind = "bool", default = false, advanced = true },
     { key = "layer", label = "Layer", kind = "choice", choices = { "BACKGROUND", "BORDER", "ARTWORK", "OVERLAY" }, default = "ARTWORK", advanced = true },
   },
@@ -487,19 +490,52 @@ Define({
   end,
   apply = function(f, node)
     local tex = P(node, "texture")
-    f.tex:SetTexture(tonumber(tex) or tex)
+    local unit = P(node, "portrait")
+    if unit and unit ~= "" and SetPortraitTexture and UnitExists and UnitExists(unit) then
+      SetPortraitTexture(f.tex, unit)
+    else
+      f.tex:SetTexture(tonumber(tex) or tex)
+    end
     f.tex:SetVertexColor(Color(P(node, "tint"), 1, 1, 1, 1))
-    if P(node, "crop") then f.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93) else f.tex:SetTexCoord(0, 1, 0, 1) end
+    if P(node, "crop") and not (unit and unit ~= "") then f.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93) else f.tex:SetTexCoord(0, 1, 0, 1) end
     if f.tex.SetDesaturated then f.tex:SetDesaturated(P(node, "gray") and true or false) end
+    -- round: the game's circle mask
+    if P(node, "round") and f.CreateMaskTexture then
+      if not f.mask then
+        f.mask = f:CreateMaskTexture()
+        f.mask:SetAllPoints(f.tex)
+        f.mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+      end
+      if not f.masked then f.tex:AddMaskTexture(f.mask); f.masked = true end
+    elseif f.masked then
+      f.tex:RemoveMaskTexture(f.mask); f.masked = nil
+    end
   end,
   emit = function(ctx, node, v, parent)
     ctx:Line(("local %s = %s:CreateTexture(%s, %s)"):format(v, parent, ctx:GlobalName(node), Quote(P(node, "layer"))))
     local tex = P(node, "texture")
+    local unit = P(node, "portrait")
     ctx:Line(v .. ":SetTexture(" .. (tonumber(tex) and tostring(tonumber(tex)) or Quote(tex)) .. ")")
-    if P(node, "crop") then ctx:Line(v .. ":SetTexCoord(0.07, 0.93, 0.07, 0.93)") end
+    if P(node, "crop") and not (unit and unit ~= "") then ctx:Line(v .. ":SetTexCoord(0.07, 0.93, 0.07, 0.93)") end
     local r, g, b, a = Color(P(node, "tint"), 1, 1, 1, 1)
     if r ~= 1 or g ~= 1 or b ~= 1 or a ~= 1 then ctx:Line(v .. ":SetVertexColor(" .. RGBA(P(node, "tint")) .. ")") end
     if P(node, "gray") then ctx:Line(v .. ":SetDesaturated(true)") end
+    if P(node, "round") then
+      ctx:Comment("cut to a circle")
+      ctx:Line("local " .. v .. "Mask = " .. parent .. ":CreateMaskTexture()")
+      ctx:Line(v .. "Mask:SetAllPoints(" .. v .. ")")
+      ctx:Line(v .. "Mask:SetTexture(\"Interface\\\\CharacterFrame\\\\TempPortraitAlphaMask\", \"CLAMPTOBLACKADDITIVE\", \"CLAMPTOBLACKADDITIVE\")")
+      ctx:Line(v .. ":AddMaskTexture(" .. v .. "Mask)")
+    end
+    if unit and unit ~= "" then
+      ctx:Comment("the " .. unit .. "'s face, kept up to date")
+      ctx:Line("local " .. v .. "Face = CreateFrame(\"Frame\")")
+      ctx:Line(v .. "Face:RegisterUnitEvent(\"UNIT_PORTRAIT_UPDATE\", " .. Quote(unit) .. ")")
+      ctx:Line(v .. "Face:RegisterEvent(\"PLAYER_ENTERING_WORLD\")")
+      if unit == "target" then ctx:Line(v .. "Face:RegisterEvent(\"PLAYER_TARGET_CHANGED\")") end
+      ctx:Line(v .. "Face:SetScript(\"OnEvent\", function() if UnitExists(" .. Quote(unit) .. ") then SetPortraitTexture(" .. v .. ", " .. Quote(unit) .. ") end end)")
+      ctx:Line("if SetPortraitTexture and UnitExists(" .. Quote(unit) .. ") then SetPortraitTexture(" .. v .. ", " .. Quote(unit) .. ") end")
+    end
   end,
 })
 
