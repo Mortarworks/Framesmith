@@ -1,6 +1,6 @@
 # Framesmith changelog
 
-## Unreleased: 0.1.0
+## 0.1.0
 
 First version. I had an old UI designer from the beta and rebuilt it properly.
 
@@ -22,7 +22,13 @@ First version. I had an old UI designer from the beta and rebuilt it properly.
 - New elements: text area, radio group, color swatch, item slot, model, paperdoll.
 - Live text for labels, buttons and bars. Get Value, Move Items (bags / bank / junk), Bags & Bank, AH Search Text, bag / money / mail info.
 - A game event watcher, run it live without /reload, styles and your own pieces, stretch across or up and down, translations, what changed since the export, publishing files.
-- The top bar redone in groups.
+- A menu bar along the top: File, Edit, View, Tools, Help.
+- A status bar while designing (what's picked, stats, your last change), lined-up guides while dragging, Reset windows. Everything moves.
+- Split your addon into files and folders (a file per window, the logic, startup), or keep it one file.
+- Code window snippets, and a {} list of every text token. Game event values as {arg1}, {arg2}...
+- Health and power are secret on Forever: text and bars show them the way the game allows.
+- Round pictures and live portraits, and a unit frame that looks like the game's.
+- A LootMe sample: a big LOOT THE BOSS! banner when a boss or rare you fought dies.
 - Clickable rows in scroll lists. Long text on buttons ends in "..." instead of spilling out.
 - Export clean Lua, a whole starter addon, or a design string. Import any of them back.
 - A small Windows companion that writes the addon folder for you.
