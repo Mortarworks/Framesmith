@@ -244,7 +244,11 @@ function BuildToc(p)
     file = file:gsub("^%s+", ""):gsub("%s+$", ""):gsub("/", "\\")
     if file ~= "" then lines[#lines + 1] = file end
   end
-  lines[#lines + 1] = TocValue(p, "Folder") .. ".lua"
+  if IsSplit and IsSplit(p) then
+    for _, path in ipairs(SplitFileOrder(p)) do lines[#lines + 1] = path end
+  else
+    lines[#lines + 1] = TocValue(p, "Folder") .. ".lua"
+  end
   lines[#lines + 1] = ""
   return table.concat(lines, "\n")
 end

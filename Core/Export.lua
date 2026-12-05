@@ -149,7 +149,8 @@ end
 
 function DesignTable(p)
   return { format = "Framesmith", version = 1, name = p.name, nextId = p.nextId, roots = CopyDeep(p.roots), nodes = CopyDeep(p.nodes),
-    toc = p.toc and CopyDeep(p.toc) or nil, graph = p.graph and CopyDeep(p.graph) or nil }
+    toc = p.toc and CopyDeep(p.toc) or nil, graph = p.graph and CopyDeep(p.graph) or nil,
+    files = p.files and CopyDeep(p.files) or nil }
 end
 
 function DesignText(p)
@@ -282,6 +283,165 @@ function ExportLua(p, opts)
 end
 
 ------------------------------------------------------------------------
+-- Split into files: where each piece goes (the .toc window's Files section edits it)
+--   p.files = { main = "Core\\Init.lua", logic = "Core\\Logic.lua", roots = { [rootId] = "UI\\Main.lua" } }
+-- Startup (slash command, minimap button, saved data, making everything) is "main"; every
+-- top-level window gets its own file; the logic's hooks are "logic". Pieces with the same path
+-- share a file. The files share the addon's own table (ns): ns.el holds every element.
+------------------------------------------------------------------------
+local function Roots(p)
+  local roots = {}
+  for _, id in ipairs(p.roots or {}) do if p.nodes[id] then roots[#roots + 1] = p.nodes[id] end end
+  return roots
+end
+
+---A file path the game accepts: folders and a name of letters, digits and _, ending in .lua
+function CleanFilePath(s, fallback)
+  s = tostring(s or ""):gsub("/", "\\"):gsub("%s", ""):gsub("^\\+", ""):gsub("\\\\+", "\\")
+  if s == "" then return fallback end
+  if not s:lower():match("%.lua$") then s = s .. ".lua" end
+  for seg in (s:sub(1, -5) .. "\\"):gmatch("([^\\]*)\\") do
+    if not seg:match("^[%a_][%w_]*$") or #seg > 60 then return fallback end
+  end
+  return s
+end
+
+function DefaultFilePath(p, kind, node)
+  if kind == "main" then return "Core\\Init.lua" end
+  if kind == "logic" then return "Core\\Logic.lua" end
+  return "UI\\" .. TitleName(node and node.name or "Window", "Window") .. ".lua"
+end
+
+---Where a piece goes (kind "main", "logic" or "root" with its node)
+function FilePathOf(p, kind, node)
+  local f = p.files or {}
+  local set
+  if kind == "root" then set = f.roots and node and f.roots[node.id] else set = f[kind] end
+  return CleanFilePath(set, DefaultFilePath(p, kind, node))
+end
+
+function SetFilePath(p, kind, node, path)
+  p.files = p.files or {}
+  local clean = CleanFilePath(path, nil)
+  if kind == "root" then
+    p.files.roots = p.files.roots or {}
+    p.files.roots[node.id] = clean
+  else
+    p.files[kind] = clean
+  end
+  return clean
+end
+
+function ResetFileLayout(p)
+  local split = p.files and p.files.split
+  p.files = split and { split = true } or nil
+end
+
+function IsSplit(p) return p and p.files and p.files.split and true or false end
+function SetSplit(p, on)
+  p.files = p.files or {}
+  p.files.split = on and true or nil
+end
+
+---The files in load order: the windows' files, the logic, then startup (each path once)
+function SplitFileOrder(p)
+  local order, seen = {}, {}
+  local function Add(path) if not seen[path] then seen[path] = true; order[#order + 1] = path end end
+  for _, n in ipairs(Roots(p)) do Add(FilePathOf(p, "root", n)) end
+  Add(FilePathOf(p, "logic"))
+  Add(FilePathOf(p, "main"))
+  return order
+end
+
+-- the elements' code per top-level window, and the rest (logic and so on), from one shared context
+local function SplitCode(p, opts)
+  local body = NewCtx(p, opts)
+  body.depth = 1
+  local roots = Roots(p)
+  local parts, tail = {}, {}
+  local saved = project
+  project = p
+  local ok, err = pcall(function()
+    for _, n in ipairs(roots) do
+      local s = #body.lines + 1
+      body:Emit(n)
+      local lines = {}
+      for k = s, #body.lines do lines[#lines + 1] = body.lines[k] end
+      parts[#parts + 1] = { node = n, lines = lines }
+    end
+    local s = #body.lines + 1
+    EmitTail(body, p, roots, opts)
+    for k = s, #body.lines do tail[#tail + 1] = body.lines[k] end
+  end)
+  project = saved
+  if not ok then error(err, 0) end
+  return body, parts, tail, roots
+end
+
+local function SubtreeVars(body, p, node, out)
+  local v = body.vars[node.id]
+  if v then out[#out + 1] = v end
+  for _, id in ipairs(node.children or {}) do
+    local c = p.nodes[id]
+    if c then SubtreeVars(body, p, c, out) end
+  end
+  return out
+end
+
+---Every split file's text (except startup, which ExportAddon writes): { [path] = { lines } },
+---plus the Create function names per top-level window
+local function SplitBodies(p, opts)
+  local body, parts, tail, roots = SplitCode(p, opts)
+  local files, order, creates = {}, {}, {}
+  local helpers = HelperLines(body.helpers)
+  local function File(path)
+    if files[path] then return files[path] end
+    local t = { "local ADDON, ns = ...", "ns.el = ns.el or {}", "" }
+    for _, l in ipairs(helpers) do t[#t + 1] = l end
+    if body.tableMode then t[#t + 1] = "local ui = ns.el"; t[#t + 1] = "" end
+    files[path] = t
+    order[#order + 1] = path
+    return t
+  end
+  local usedNames = {}
+  for _, part in ipairs(parts) do
+    local n = part.node
+    local fn = "Create" .. TitleName(n.name, "Window")
+    local base, k = fn, 2
+    while usedNames[fn] do fn = base .. k; k = k + 1 end
+    usedNames[fn] = true
+    local t = File(FilePathOf(p, "root", n))
+    t[#t + 1] = "-- " .. n.name .. ": makes it and gives it back"
+    t[#t + 1] = "function ns." .. fn .. "()"
+    for _, l in ipairs(part.lines) do t[#t + 1] = l end
+    if not body.tableMode then
+      t[#t + 1] = "  -- every element, for the other files (ns.el.<name>)"
+      for _, v in ipairs(SubtreeVars(body, p, n, {})) do t[#t + 1] = "  ns.el." .. v .. " = " .. v end
+    end
+    t[#t + 1] = "  return " .. body:VarOf(n)
+    t[#t + 1] = "end"
+    t[#t + 1] = ""
+    creates[#creates + 1] = { fn = fn, var = VarName(n.name, "element") }
+  end
+  local hasLogic = false
+  for _, l in ipairs(tail) do if l:match("%S") then hasLogic = true break end end
+  if hasLogic then
+    local t = File(FilePathOf(p, "logic"))
+    t[#t + 1] = "-- The logic: hooks on the elements (runs once everything is made)"
+    t[#t + 1] = "function ns.SetupLogic()"
+    if not body.tableMode then
+      local all = {}
+      for _, n in ipairs(roots) do SubtreeVars(body, p, n, all) end
+      for _, v in ipairs(all) do t[#t + 1] = "  local " .. v .. " = ns.el." .. v end
+    end
+    for _, l in ipairs(tail) do t[#t + 1] = l end
+    t[#t + 1] = "end"
+    t[#t + 1] = ""
+  end
+  return files, order, creates, hasLogic
+end
+
+------------------------------------------------------------------------
 -- A whole starter addon: <Name>.toc and <Name>.lua
 ------------------------------------------------------------------------
 function AddonFolderName(p)
@@ -306,14 +466,22 @@ function ExportAddon(p, opts)
   local fnName = "Create" .. TitleName(p.name, "Design")
   local shown = TocValue(p, "Shown") and true or false
   -- the design goes in its own file (Design.lua), not at the bottom of the code
-  local code = ExportLua(p, { style = "function", comments = opts.comments, design = false, fnName = fnName, noCall = true, hideRoots = not shown })
+  local split = IsSplit(p) and not opts.oneFile
+  local codeOpts = { style = "function", comments = opts.comments, design = false, fnName = fnName, noCall = true, hideRoots = not shown }
+  local splitFiles, splitOrder, creates, hasLogic
+  local code
+  if split then
+    splitFiles, splitOrder, creates, hasLogic = SplitBodies(p, codeOpts)
+  else
+    code = ExportLua(p, codeOpts)
+  end
   local out = {
     "-- " .. p.name .. " (" .. name .. ")",
     "-- Made with Framesmith " .. VERSION .. ". /" .. slash .. " shows and hides it.",
     "",
     "local ADDON, ns = ...",
     "",
-    code,
+    split and "ns.el = ns.el or {}" or code,
     "local ui",
     "",
     "-- Show or hide everything",
@@ -401,15 +569,42 @@ function ExportAddon(p, opts)
     "  if loaded ~= ADDON then return end",
     "  self:UnregisterEvent(\"ADDON_LOADED\")" })
   for _, v in ipairs(saved) do out[#out + 1] = "  " .. v .. " = " .. v .. " or {}" end
-  out[#out + 1] = "  ui = " .. fnName .. "()"
+  if split then
+    out[#out + 1] = "  ui = {}"
+    for _, c in ipairs(creates) do out[#out + 1] = "  ui." .. c.var .. " = ns." .. c.fn .. "()" end
+    if hasLogic then out[#out + 1] = "  ns.SetupLogic()" end
+  else
+    out[#out + 1] = "  ui = " .. fnName .. "()"
+  end
   if mini and mini ~= "" then out[#out + 1] = "  MakeMinimapButton()" end
   Add({ "end)", "" })
   local lua = table.concat(out, "\n")
-  local files = { [name .. ".toc"] = toc, [name .. ".lua"] = lua, ["Design.lua"] = DesignFile(p) }
+  local files = { [name .. ".toc"] = toc, ["Design.lua"] = DesignFile(p) }
+  local fileOrder = {}
+  if split then
+    -- startup may share a file with other pieces: it goes at the end of that file
+    local mainPath = FilePathOf(p, "main")
+    for _, path in ipairs(SplitFileOrder(p)) do
+      local t = splitFiles[path]
+      local text
+      if path == mainPath then
+        local rest = t and table.concat(t, "\n", 3) or nil -- (lines 1-2: its own ADDON, ns / ns.el)
+        text = rest and (lua:gsub("ns%.el = ns%.el or {}\n", function() return "ns.el = ns.el or {}\n" .. rest .. "\n" end, 1)) or lua
+      else
+        text = t and table.concat(t, "\n") .. "\n" or ""
+      end
+      local header = "-- " .. p.name .. ": " .. path .. "\n-- Made with Framesmith " .. VERSION .. ".\n"
+      files[path] = path == mainPath and text or (header .. text)
+      fileOrder[#fileOrder + 1] = path
+    end
+  else
+    files[name .. ".lua"] = lua
+    fileOrder[1] = name .. ".lua"
+  end
   if TocValue(p, "Publish") and PublishFiles then
     for path, text in pairs(PublishFiles(p)) do files[path] = text end
   end
-  return { folder = name, files = files, slash = "/" .. slash }
+  return { folder = name, files = files, slash = "/" .. slash, order = fileOrder, split = split }
 end
 
 ---Keep an export in saved data for the Windows companion (it writes the files after you log out

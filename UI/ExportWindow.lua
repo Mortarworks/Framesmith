@@ -82,6 +82,19 @@ local function BuildExport()
   p.editToc = SmallButton(p, "Edit the .toc", 110, function() ShowToc() end, "Edit the .toc",
     "Every field of the addon's .toc (title, saved data, icon, category, dependencies...), with ready-made toc templates.")
   p.editToc:SetPoint("BOTTOMRIGHT", -24, 12)
+  -- split into files: which file shows, and the Files window
+  p.filesB = SmallButton(p, "Files...", 70, function() ShowFiles() end, "Files",
+    "One .lua file, or split into files and folders (a file per window, the logic, startup).", 22)
+  p.filesB:SetPoint("TOPRIGHT", -14, -28)
+  p.filePick = SmallButton(p, "File", 190, function(self)
+    local items = { { title = true, text = "Show which file" } }
+    for _, path in ipairs(p.splitOrder or {}) do
+      items[#items + 1] = { text = path, checked = path == p.splitFile, func = function() p.splitFile = path; p.Refresh() end }
+    end
+    ShowMenu(self, items)
+  end, "File", "The addon is split into files: pick which one shows here.", 22)
+  p.filePick:SetPoint("TOPRIGHT", -14, -52)
+  p.filePick:Hide()
   -- what the companion is, and where to get it (a link to copy)
   p.what = SmallButton(p, "?", 22, function() ShowCompanionInfo() end, "What's this?",
     "What Framesmith Companion is, whether it's set up here, and where to get it.")
@@ -100,10 +113,28 @@ local function BuildExport()
     local text, note
     if p.which == "lua" then text = ExportLua(project)
     elseif p.which == "toc" then text = ExportAddon(project).files[folder .. ".toc"]
-    elseif p.which == "addonlua" then text = ExportAddon(project).files[folder .. ".lua"]
+    elseif p.which == "addonlua" then
+      local a = ExportAddon(project)
+      p.splitOrder = a.split and a.order or nil
+      if a.split then
+        if not (p.splitFile and a.files[p.splitFile]) then p.splitFile = a.order[1] end
+        text = a.files[p.splitFile]
+      else
+        text = a.files[folder .. ".lua"]
+      end
     else text = ShareString(project) end
     for _, t in ipairs(TABS) do if t[1] == p.which then note = t[3]:format(folder, folder, slash) end end
-    if p.which == "addonlua" then note = TABS[3][3]:format(folder, slash) end
+    if p.which == "addonlua" then
+      note = p.splitOrder and ("Split into %d files: this is %s. Pick another with File. The companion writes them all."):format(#p.splitOrder, p.splitFile)
+        or TABS[3][3]:format(folder, slash)
+    end
+    local picking = p.which == "addonlua" and p.splitOrder ~= nil
+    p.filePick:SetShown(picking)
+    if picking then p.filePick:SetText("File: " .. (p.splitFile or "?")) end
+    -- the note makes room for the file button
+    p.note:ClearAllPoints()
+    p.note:SetPoint("TOPLEFT", 16, -56)
+    p.note:SetPoint("TOPRIGHT", picking and -212 or -16, -56)
     p.note:SetText(note)
     p.box:SetText(text)
     p.title:SetText("Export: " .. project.name)

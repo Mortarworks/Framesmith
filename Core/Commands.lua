@@ -23,6 +23,7 @@ local HELP = {
   "/fsm import  paste a design back in",
   "/fsm code  the code window (colors, live check, lint, Run)",
   "/fsm toc  the exported addon's .toc: every field, ready-made toc templates",
+  "/fsm files  one .lua file, or split into files and folders (a file per window, the logic, startup)",
   "/fsm logic  boxes and cables: make it do things without code",
   "/fsm undo, /fsm redo",
   "/fsm grid <size>  grid size (2 to 64)",
@@ -119,6 +120,7 @@ function RunCommand(msg)
   elseif cmd == "import" then ShowImport()
   elseif cmd == "code" then ToggleCode()
   elseif cmd == "toc" then ToggleToc()
+  elseif cmd == "files" then ToggleFiles()
   elseif cmd == "logic" then ToggleLogic()
   elseif cmd == "undo" then Undo()
   elseif cmd == "redo" then Redo()

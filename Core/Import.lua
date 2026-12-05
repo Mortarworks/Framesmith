@@ -110,6 +110,19 @@ local function CleanDesign(t)
       if type(k) == "string" and TOC_BY_KEY[k] and (type(v) == "string" or type(v) == "number" or type(v) == "boolean") then p.toc[k] = v end
     end
   end
+  -- the file layout (split into files): paths are checked, anything odd is dropped
+  if type(t.files) == "table" and CleanFilePath then
+    local f = { split = t.files.split == true or nil }
+    if type(t.files.main) == "string" then f.main = CleanFilePath(t.files.main, nil) end
+    if type(t.files.logic) == "string" then f.logic = CleanFilePath(t.files.logic, nil) end
+    if type(t.files.roots) == "table" then
+      f.roots = {}
+      for id, path in pairs(t.files.roots) do
+        if type(id) == "number" and type(path) == "string" then f.roots[id] = CleanFilePath(path, nil) end
+      end
+    end
+    p.files = f
+  end
   -- the logic (boxes and cables), checked by the logic editor
   if type(t.graph) == "table" and CleanGraph then p.graph = CleanGraph(t.graph) end
   -- parents and children must agree; anything orphaned goes on the screen

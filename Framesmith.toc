@@ -46,6 +46,7 @@ UI\Projects.lua
 UI\ExportWindow.lua
 UI\CodeWindow.lua
 UI\TocWindow.lua
+UI\FilesWindow.lua
 UI\LogicWindow.lua
 UI\EventWatch.lua
 UI\LiveBar.lua
