@@ -1,5 +1,7 @@
 # Framesmith
 
+I've wanted to make this addon forever, forever allowed me to do that!
+
 **Build addon windows right on the game screen. No code needed (but it's there if you want it).**
 
 Drag buttons, bars, lists and windows onto your screen, hook them up with boxes and cables, hit Test to try it for real, then export a working addon.
@@ -12,6 +14,39 @@ Drag buttons, bars, lists and windows onto your screen, hook them up with boxes 
 4. **Get it out.** Export a `.lua` file, a whole addon (`.toc` and all), or a string to share.
 
 New to it? Open a **Sample** (`/fsm sample`) and poke around. The **Showcase** sample uses everything.
+
+## What's Logic?
+
+A window on its own just sits there. Logic is how you make it *do* something, without writing code.
+
+You snap boxes together like a flowchart:
+
+- An **Event** box says what starts it: *when this button is clicked*, *when I level up*, *when I type /hello*, *every 5 seconds*.
+- **Action** boxes say what happens next: *show that window*, *set this text to my gold*, *play a sound*, *say something in chat*.
+- **Branch** boxes pick a path: *if this checkbox is checked, do this, otherwise do that*.
+
+Drag a cable from one box to the next and read it top to bottom: "When the Close button is clicked, hide the window." Each box shows the Lua it turns into, so if you want to learn to code, you can see how it's done. Press **Test** and it all runs for real.
+
+![Logic: boxes and cables, no code](https://raw.githubusercontent.com/Mortarworks/Framesmith/main/docs/images/2-logic.png)
+
+## Framesmith Companion (free Windows app, optional)
+
+The game can't save files, so normally you copy your code out of the Export window. **Framesmith Companion** skips the copying: it writes your exports straight into your AddOns folder and opens them in your code editor.
+
+1. In game: **Export > Save for the Windows companion**, then `/reload`.
+2. Run Framesmith Companion. It finds the game by itself; click **Write to AddOns**.
+
+Framesmith knows when the Companion is running (`/fsm companion`) and tells you when either one needs an update.
+
+![Framesmith Companion](https://raw.githubusercontent.com/Mortarworks/Framesmith/main/docs/images/6-companion.png)
+
+**Advanced mode** adds tools for addon makers: run your addon in a fake game, the game's errors opened at the right line, .toc checks, release zips.
+
+![Companion: Advanced mode](https://raw.githubusercontent.com/Mortarworks/Framesmith/main/docs/images/7-companion-advanced.png)
+
+**Download:** [github.com/Mortarworks/FramesmithCompanion/releases](https://github.com/Mortarworks/FramesmithCompanion/releases)
+
+Needs Windows with .NET Framework 4.5 or newer (Windows 10 and 11 have it). It updates itself and never sends anything about you. Framesmith works fine without it.
 
 ## What you get
 
@@ -37,13 +72,6 @@ New to it? Open a **Sample** (`/fsm sample`) and poke around. The **Showcase** s
 
 **For coders**
 - A Lua editor in game with colors, error checks and a Run button
-
-## Getting the files out
-
-The game can't save files, so you copy the code from the Export window.
-
-Or skip the copying with **Framesmith Companion**, a free Windows app that writes your exports straight into your AddOns folder and opens them in your code editor. It's optional; Framesmith works fine without it.
-Get it: github.com/Mortarworks/FramesmithCompanion/releases
 
 ## Commands
 
