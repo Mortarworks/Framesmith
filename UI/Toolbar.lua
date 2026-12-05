@@ -186,6 +186,7 @@ function HelpMenu(owner)
   ShowMenu(owner, {
     { title = true, text = "Help" },
     { text = "Show me around", func = function() StartTour() end, tip = "A short tour of the windows." },
+    { text = "Guide (website)", func = function() ShowGuide() end, tip = "The online guide: a tutorial that builds a whole addon, every box and {token}, How do I..., common questions. A link to copy." },
     { text = "Commands", func = function() RunCommand("help") end, tip = "Every /fsm command, in chat." },
     { text = "Text tokens", func = function() RunCommand("tokens") end, tip = "Every {token} you can put in text, in chat." },
     { text = "Report a bug", func = function() ShowBugReport() end },

@@ -8,6 +8,8 @@ Drag buttons, bars, lists and windows onto your screen, hook them up with boxes 
 
 You don't need to know Lua. If you do, every box shows its code and you can write your own.
 
+**New? Read the [guide](https://mortarworks.github.io/framesmith/)**. Its [tutorial](https://mortarworks.github.io/framesmith/tutorial.html) builds a whole working addon, step by step.
+
 ## How it works
 
 1. **Design it.** Type `/fsm`. Drag elements out of the Toolbox onto your screen, move and resize them, everything snaps to a grid.

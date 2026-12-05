@@ -35,6 +35,7 @@ local HELP = {
   "/fsm options  settings",
   "/fsm bug  copy-paste info for a bug report",
   "/fsm companion  the optional Windows companion: is it set up, where to get it",
+  "/fsm guide  the online guide: a tutorial, every box and {token}, common questions (a link to copy)",
   "/fsm about",
 }
 
@@ -148,7 +149,9 @@ function RunCommand(msg)
     local newest = NewestVersionHeard and NewestVersionHeard()
     if newest then Print("|cff40ff40A newer version is out: " .. newest .. "|r") end
     Print("Framesmith Companion: " .. (CompanionLine and CompanionLine() or "not set up (optional; /fsm companion)"))
+    Print("Guide: " .. GUIDE_URL .. "  Bugs and ideas: " .. ISSUES_URL)
   elseif cmd == "companion" then ShowCompanionInfo()
+  elseif cmd == "guide" or cmd == "wiki" or cmd == "docs" then ShowGuide()
   else
     Print("Commands:")
     for _, line in ipairs(HELP) do print("  " .. line) end

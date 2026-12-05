@@ -6,6 +6,8 @@ Drag buttons, bars, lists and windows onto your screen, hook them up with boxes 
 
 By Natop (generalwrex). MIT license. Get it on [CurseForge](https://www.curseforge.com/wow/addons/framesmith).
 
+**📖 [The Framesmith guide](https://mortarworks.github.io/framesmith/)**: a [tutorial that builds a whole addon](https://mortarworks.github.io/framesmith/tutorial.html), every element, box and `{token}`, How do I..., and common questions.
+
 ![Design right on your screen](docs/images/1-design.png)
 
 ## How it works
@@ -76,6 +78,7 @@ Needs Windows with .NET Framework 4.5 or newer (Windows 10 and 11 have it). It u
 
 - `/fsm` starts and stops designing (there's a minimap button too)
 - `/fsm help` lists every command
+- `/fsm guide` (or Help > Guide) gives you the guide's link to copy
 - Key bindings: Key Bindings > AddOns > Framesmith
 
 ## Good to know

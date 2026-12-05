@@ -48,6 +48,13 @@ function BugReportText()
   return table.concat(lines, "\n")
 end
 
+---The online guide: the game can't open websites, so the link comes in a box to copy
+function ShowGuide()
+  ShowCopyBox("Framesmith guide",
+    "A step-by-step tutorial, every element, box and {token}, How do I..., and answers to common questions. Ctrl+C the link, then paste it in your browser:",
+    GUIDE_URL, 150)
+end
+
 function ShowCopyBox(titleText, hintText, text, height)
   if not win then
     local w = Panel("FramesmithBugWindow", { title = "", w = 520, h = 340, key = "bug", strata = "TOOLTIP" })

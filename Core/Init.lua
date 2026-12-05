@@ -12,6 +12,8 @@ for key, value in pairs(_G) do
 end
 
 AUTHOR = "Natop (generalwrex)"
+GUIDE_URL = "https://mortarworks.github.io/framesmith/" -- the online guide (tutorial, every box and token, FAQ)
+ISSUES_URL = "https://github.com/Mortarworks/Framesmith/issues"
 TITLE = "Framesmith"
 ICON = "Interface\\AddOns\\Framesmith\\Media\\Icon2"
 VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version"))
