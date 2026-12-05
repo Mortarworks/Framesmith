@@ -122,7 +122,7 @@ local TILE_W, TILE_H, COLS = 100, 76, 2
 -- size that fits the tile, with short texts
 local MINI = {
   Frame = { 84, 40, {} },
-  Window = { 88, 50, { title = "Window" } },
+  Window = { 74, 48, { title = "Window" } },
   Button = { 80, 20, { text = "Button" } },
   Label = { 80, 16, { text = "Label" } },
   Checkbox = { 22, 22, { text = "Check" } },
@@ -147,6 +147,8 @@ local function MiniPreview(b, key)
   holder:SetPoint("TOPLEFT", 4, -4)
   holder:SetPoint("TOPRIGHT", -4, -4)
   holder:SetHeight(TILE_H - 26)
+  -- nothing a preview draws may stick out of its tile
+  if holder.SetClipsChildren then holder:SetClipsChildren(true) end
   local node = { id = -1, type = key, name = key, w = m[1], h = m[2], props = CopyDeep(m[3]), children = {}, anchor = { point = "CENTER", x = 0, y = 0 } }
   local ok, f = pcall(TYPES[key].build, holder)
   if not (ok and f) then holder:Hide() return false end

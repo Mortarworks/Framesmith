@@ -171,7 +171,7 @@ end
 
 function BuildTree()
   if tree then return tree end
-  local p = Panel("FramesmithTree", { title = "Elements", w = 270, h = 360, key = "tree", resizable = true, minW = 250, minH = 180, maxW = 460, strata = TOOL_STRATA })
+  local p = Panel("FramesmithTree", { title = "Elements", w = 310, h = 360, key = "tree", resizable = true, minW = 290, minH = 180, maxW = 460, strata = TOOL_STRATA })
   p.close:SetScript("OnClick", function() TogglePanel("tree", false) end)
   p.search = TextField(p, 200, nil)
   p.search:SetPoint("TOPLEFT", 16, -30)
@@ -206,7 +206,7 @@ function BuildTree()
   p.up = FlatButton(p, "Up", 36, nil, function() local n = Sel() if n then Edit("up", ReorderNode, n, -1) end end,
     "Up", "Earlier among its siblings (drawn under them).", 20)
   p.up:SetPoint("BOTTOMLEFT", 8, 12)
-  p.down = FlatButton(p, "Down", 42, nil, function() local n = Sel() if n then Edit("down", ReorderNode, n, 1) end end,
+  p.down = FlatButton(p, "Down", 46, nil, function() local n = Sel() if n then Edit("down", ReorderNode, n, 1) end end,
     "Down", "Later among its siblings (drawn on top).", 20)
   p.down:SetPoint("LEFT", p.up, "RIGHT", 2, 0)
   p.indent = FlatButton(p, "In", 30, nil, function()
@@ -221,7 +221,7 @@ function BuildTree()
     Print("Put a frame above it first: In moves it into the frame above.")
   end, "In", "Into the frame just above it in the list.", 20)
   p.indent:SetPoint("LEFT", p.down, "RIGHT", 2, 0)
-  p.outdent = FlatButton(p, "Out", 34, nil, function()
+  p.outdent = FlatButton(p, "Out", 36, nil, function()
     local n = Sel()
     if not (n and n.parent) then return end
     local parent = ParentOf(n)
@@ -230,10 +230,10 @@ function BuildTree()
     Edit("out", MoveNode, n, grand and grand.id or nil, (IndexIn(list, parent.id) or #list) + 1)
   end, "Out", "Out of its frame (right after it).", 20)
   p.outdent:SetPoint("LEFT", p.indent, "RIGHT", 2, 0)
-  p.dup = FlatButton(p, "Copy", 40, { 0.4, 0.7, 1 }, function() Duplicate() end, "Duplicate", "A copy of the picked elements, next to them (Ctrl+D).", 20)
+  p.dup = FlatButton(p, "Copy", 46, { 0.4, 0.7, 1 }, function() Duplicate() end, "Duplicate", "A copy of the picked elements, next to them (Ctrl+D).", 20)
   p.dup:SetPoint("LEFT", p.outdent, "RIGHT", 6, 0)
-  p.del = FlatButton(p, "Delete", 50, { 1, 0.35, 0.3 }, function() DeleteSelected() end, "Delete", "The picked elements and what's inside them. Ctrl+Z brings them back.", 20)
-  p.del:SetPoint("BOTTOMRIGHT", -14, 12)
+  p.del = FlatButton(p, "Delete", 56, { 1, 0.35, 0.3 }, function() DeleteSelected() end, "Delete", "The picked elements and what's inside them. Ctrl+Z brings them back.", 20)
+  p.del:SetPoint("LEFT", p.dup, "RIGHT", 2, 0)
   p.Refresh = RefreshTree
   p.OnResized = RefreshTree
   p:HookScript("OnShow", RefreshTree)

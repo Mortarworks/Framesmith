@@ -18,6 +18,7 @@ OPTIONS = {
   { "outlines", "Outline every element", "A faint outline around everything, picked or not, so you can see empty frames." },
   { "dropInto", "Drop into frames", "Dropping an element over a frame puts it inside that frame. Hold Alt while dropping to keep it where it was." },
   { "keys", "Keyboard shortcuts", "While designing: arrows move (Shift: a grid step), Delete, Ctrl+Z / Ctrl+Y, Ctrl+C / Ctrl+V, Ctrl+D duplicates, Ctrl+A picks everything, Escape unpicks. Off in combat." },
+  { "statusBar", "Status bar while designing", "A thin bar along the bottom: what's picked (size and spot), snap and grid, how many elements, your last change. It sits between the Elements and History panels." },
   { "testPrint", "Test mode says what you clicked", "In test mode, clicks, ticks and picks are said in chat." },
   { "confirmDelete", "Ask before deleting a project", "Deleting a project can't be undone." },
   { "startFrame", "New projects start with a frame", "A new blank project has a Frame in it, picked, so you can start adding to it right away." },

@@ -33,6 +33,7 @@ DEFAULTS = {
   exportStyle = "function",-- "function": wrapped in a Create function; "plain": straight lines
   exportComments = true,   -- comments in exported code
   exportDesign = true,     -- the design itself at the bottom of exported code (Import reads it back)
+  statusBar = true,        -- the bar along the bottom while designing (picked element, snap, last change)
   testPrint = true,        -- test mode: say in chat what you clicked
   dim = false,             -- darken the game behind your design
   outlines = true,         -- a faint outline around every element, picked or not
