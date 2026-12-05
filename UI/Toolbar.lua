@@ -123,6 +123,77 @@ local function PanelsMenu(owner)
   ShowMenu(owner, items)
 end
 
+-- The menus along the top (File is above). Each one lists what used to be a row of buttons.
+local PANEL_LABELS = { palette = "Toolbox", tree = "Elements", inspector = "Properties", history = "History" }
+
+function EditMenu(owner)
+  local n = #selOrder
+  ShowMenu(owner, {
+    { title = true, text = "Edit" },
+    { text = "Undo   (Ctrl+Z)", func = function() Undo() end, disabled = not CanUndo() },
+    { text = "Redo   (Ctrl+Y)", func = function() Redo() end, disabled = not CanRedo() },
+    { title = true, text = n > 0 and (n == 1 and "What's picked" or (n .. " picked")) or "Nothing picked" },
+    { text = "Copy it   (Ctrl+D)", func = function() Duplicate() end, disabled = n == 0, tip = "A copy next to it." },
+    { text = "Delete   (Delete)", func = function() DeleteSelected() end, disabled = n == 0, tip = "Ctrl+Z brings it back." },
+    { text = "Pick everything   (Ctrl+A)", func = function() SelectAll() end },
+    { text = "Line up...", func = function() AlignMenu(owner) end, disabled = n == 0, tip = "Edges, middles, even gaps, same size." },
+    { title = true, text = "Changes" },
+    { text = "History", checked = panels.history and panels.history:IsShown(), func = function() TogglePanel("history") end, tip = "Every step: click one to go back to it." },
+  })
+end
+
+function ViewMenu(owner)
+  local st = Settings()
+  local items = { { title = true, text = "Windows" } }
+  for _, key in ipairs(TOOL_PANELS) do
+    items[#items + 1] = { text = PANEL_LABELS[key], checked = panels[key] and panels[key]:IsShown(), func = function() TogglePanel(key) end }
+  end
+  items[#items + 1] = { text = "Status bar", checked = st.statusBar ~= false, func = function()
+    st.statusBar = not (st.statusBar ~= false)
+    if RefreshStatusBar then Safely("status bar", RefreshStatusBar) end
+  end, tip = "The bar along the bottom: what's picked, stats, your last change." }
+  items[#items + 1] = { text = "Reset windows", func = function() ResetPanels(); ShowTools() end, tip = "Every window and the status bar back where they started, at their first size." }
+  items[#items + 1] = { title = true, text = "Grid" }
+  items[#items + 1] = { text = "Snap to grid", checked = st.snap, func = function() st.snap = not st.snap; RefreshToolbar() end, tip = "Moving and resizing jump to the grid lines." }
+  items[#items + 1] = { text = "Grid size, lines, dark screen...", func = function() GridMenu(owner) end }
+  items[#items + 1] = { text = "Lined-up guides", checked = st.alignGuides ~= false, func = function() st.alignGuides = not (st.alignGuides ~= false) end,
+    tip = "While dragging: lines where edges and middles line up, dots where sides meet." }
+  items[#items + 1] = { title = true, text = "Screen" }
+  items[#items + 1] = { text = "Hide game UI", func = function() EnterCleanView() end, tip = "Only your design on screen. Escape brings it all back." }
+  ShowMenu(owner, items)
+end
+
+function ToolsMenu(owner)
+  local live = LiveRunning and LiveRunning()
+  ShowMenu(owner, {
+    { title = true, text = "Make it work" },
+    { text = "Logic", func = function() ToggleLogic() end, tip = "Boxes and cables: make it do things without code." },
+    { text = "Code", func = function() ToggleCode() end, tip = "A Lua editor: colors, a live check, snippets, Run." },
+    { text = live and "Stop the live copy" or "Run it live", func = function() if live then StopLive() else RunLive() end end,
+      tip = "Your addon running for real right now, no /reload." },
+    { title = true, text = "Your addon" },
+    { text = ".toc", func = function() ToggleToc() end, tip = "Title, saved data, icon and the rest of the .toc." },
+    { text = "Files", func = function() ToggleFiles() end, tip = "One .lua file, or a file per window, the logic and startup." },
+    { text = "Translations", func = function() ShowTranslate() end, tip = "Your texts in other languages." },
+    { text = "What changed since the export", func = function() ShowChanges() end },
+    { title = true, text = "Look around" },
+    { text = "Game events, live", func = function() ToggleEventWatch() end, tip = "Watch the game's events as they happen." },
+    { text = "Settings", func = function() OpenOptions() end, tip = "Everything Framesmith can do differently." },
+  })
+end
+
+function HelpMenu(owner)
+  ShowMenu(owner, {
+    { title = true, text = "Help" },
+    { text = "Show me around", func = function() StartTour() end, tip = "A short tour of the windows." },
+    { text = "Commands", func = function() RunCommand("help") end, tip = "Every /fsm command, in chat." },
+    { text = "Text tokens", func = function() RunCommand("tokens") end, tip = "Every {token} you can put in text, in chat." },
+    { text = "Report a bug", func = function() ShowBugReport() end },
+    { text = "Framesmith Companion", func = function() ShowCompanionInfo() end, tip = "The optional Windows app: is it set up, where to get it." },
+    { text = "About", func = function() RunCommand("about") end },
+  })
+end
+
 -- the groups along the bar, left to right (a thin line between groups)
 local GRAY, BLUE, GREEN, ORANGE, GOLD, RED = { 0.6, 0.65, 0.75 }, { 0.4, 0.7, 1 }, { 0.3, 0.9, 0.4 }, { 0.95, 0.5, 0.2 }, { 1, 0.82, 0 }, { 1, 0.4, 0.35 }
 
@@ -136,36 +207,29 @@ local function Build()
     b[key] = FlatButton(b, text, w, color, fn, tipT, tipX, 24)
     return b[key]
   end
-  F("file", "File", 44, GOLD, function(self) FileMenu(self) end, "File",
+  -- the menus, like any program's: File Edit View Tools Help
+  F("file", "File", 40, GOLD, function(self) FileMenu(self) end, "File",
     "New, open (and recent ones), samples, save a copy, import, export, the .toc, the companion.")
-  F("project", "Project", 170, GOLD, function() ToggleProjects() end, "Projects",
+  F("edit", "Edit", 40, GOLD, function(self) EditMenu(self) end, "Edit", "Undo, copy, delete, pick everything, line up, history.")
+  F("view", "View", 44, GOLD, function(self) ViewMenu(self) end, "View",
+    "Which windows show, the status bar, Reset windows, snap and grid, lined-up guides, hide the game's UI.")
+  F("tools", "Tools", 46, GOLD, function(self) ToolsMenu(self) end, "Tools",
+    "Logic, Code, .toc, Files, translations, game events, run it live, Settings.")
+  F("helpMenu", "Help", 44, GOLD, function(self) HelpMenu(self) end, "Help", "The tour, the commands, text tokens, report a bug, the companion.")
+  F("project", "Project", 170, GRAY, function() ToggleProjects() end, "Projects",
     "Your designs: open, make a new one, rename, copy, delete, import.")
+  -- the few you use all the time
   F("undo", "Undo", 46, GRAY, function() Undo() end, "Undo", "Ctrl+Z (the History box lists every step).")
   F("redo", "Redo", 46, GRAY, function() Redo() end, "Redo", "Ctrl+Y or Ctrl+Shift+Z")
-  F("snap", "Snap", 70, BLUE, function() Settings().snap = not Settings().snap; RefreshToolbar() end, "Snap to grid",
-    "Moving and resizing jump to the grid lines. Shift+arrow keys move one grid step.")
-  F("grid", "Grid 16", 62, BLUE, function(self) GridMenu(self) end, "Grid", "Grid size, grid lines, center lines, and a dark screen behind your design.")
-  F("align", "Line up", 62, BLUE, function(self) AlignMenu(self) end, "Line up",
-    "Line up edges or centers, spread out with even gaps, same size. Ctrl-click elements to pick more than one.")
   F("test", "|cff60ff70>|r Test", 60, GREEN, function() EnterTestMode() end, "Test",
     "Try your design for real: buttons click, tabs switch, logic runs. Escape comes back.")
-  F("clean", "Hide UI", 60, GREEN, function() EnterCleanView() end, "Hide game UI",
-    "Only your design on screen, for a clean look or a screenshot. Escape brings it all back.")
-  F("logic", "Logic", 50, ORANGE, function() ToggleLogic() end, "Logic",
-    "Make it do things without code: events, actions, branches, variables, saved data.")
-  F("code", "Code", 46, ORANGE, function() ToggleCode() end, "Code", "A Lua editor: colors, line numbers, a compile check and lint, and Run.")
-  F("toc", ".toc", 40, ORANGE, function() ToggleToc() end, ".toc", "The addon's .toc: every field, templates, typed by hand if you like.")
-  F("export", "Export", 54, GOLD, function() ShowExport() end, "Export", "Lua code, a whole addon, or a design string to share.")
-  F("import", "Import", 54, GOLD, function() ShowImport() end, "Import", "Paste exported code or a design string: it opens as a new project.")
-  F("panels", "Panels", 54, GRAY, function(self) PanelsMenu(self) end, "Panels", "Show or hide the Toolbox, Elements, Properties and History, or put them back.")
-  F("settings", "Settings", 62, GRAY, function() OpenOptions() end, "Settings", "Everything Framesmith can do differently.")
-  F("reload", "Reload", 54, { 0.4, 0.7, 1 }, function() ReloadAndResume() end, "Reload",
+  F("reload", "Reload", 54, BLUE, function() ReloadAndResume() end, "Reload",
     "Reloads the game's UI (your other addons pick up changes) and brings Framesmith back just as it was: the project, the open windows, what you picked, test mode.")
-  F("help", "?", 24, GRAY, function() StartTour() end, "Show me around", "A short tour of the panels.")
   F("done", "Done", 50, RED, function() StopDesigning() end, "Done", "Stop designing. Everything is saved as you go.")
+  -- what the tour and older code point at, now in the menus
+  b.snap, b.grid, b.align, b.export, b.code, b.logic, b.toc, b.settings = b.view, b.view, b.edit, b.file, b.tools, b.tools, b.tools, b.tools
   b.groups = {
-    { "file", "project" }, { "undo", "redo" }, { "snap", "grid", "align" }, { "test", "clean" },
-    { "logic", "code", "toc" }, { "export", "import" }, { "panels", "settings", "reload", "help" }, { "done" },
+    { "file", "edit", "view", "tools", "helpMenu" }, { "project" }, { "undo", "redo" }, { "test", "reload" }, { "done" },
   }
   b.seps = {}
   bar = b
@@ -211,9 +275,6 @@ function RefreshToolbar()
   bar.project:SetText((project and project.name or "Project") .. (steps > 0 and (" |cff808080(" .. steps .. ")|r") or ""))
   bar.undo:SetEnabled(CanUndo())
   bar.redo:SetEnabled(CanRedo())
-  bar.snap:SetText("Snap " .. OnOff(Settings().snap))
-  bar.grid:SetText("Grid " .. (Settings().gridSize or 16))
-  bar.align:SetShown(not IsSimple())
   LayoutBar()
 end
 OnChanged(function(what) if what ~= "drag" then RefreshToolbar() end end)
