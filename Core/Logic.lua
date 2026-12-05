@@ -225,6 +225,93 @@ GAME_TOKEN_ORDER = { "player.name", "player.level", "player.health", "player.hea
   "player.race", "target.name", "target.level", "target.health", "zone", "subzone", "realm", "gold", "money", "bags.free",
   "bags.slots", "mail.count", "mail.new", "time", "date", "fps" }
 
+-- what each {token} is, in plain words (the {} picker and /fsm tokens show these)
+GAME_TOKEN_INFO = {
+  ["player.name"] = "your name", ["player.level"] = "your level", ["player.health"] = "your health",
+  ["player.healthmax"] = "your most health", ["player.power"] = "your mana, rage or energy",
+  ["player.powermax"] = "your most mana, rage or energy", ["player.class"] = "your class", ["player.race"] = "your race",
+  ["target.name"] = "your target's name", ["target.level"] = "your target's level", ["target.health"] = "your target's health",
+  ["zone"] = "the zone you're in", ["subzone"] = "the spot in the zone", ["realm"] = "your realm",
+  ["time"] = "the time (hh:mm)", ["date"] = "today's date", ["fps"] = "frames per second",
+  ["gold"] = "your gold (whole gold only)", ["money"] = "your money as gold, silver, copper",
+  ["bags.free"] = "free bag slots", ["bags.slots"] = "all bag slots",
+  ["mail.count"] = "letters in your mailbox", ["mail.new"] = "new mail? yes or no",
+  ["value"] = "what started this chain (typed text, a value...)", ["args"] = "everything that came with it",
+  ["var.NAME"] = "a variable (change NAME to its name)", ["saved.NAME"] = "a saved value (change NAME to its name)",
+  ["count.ITEMID"] = "how many you carry (change ITEMID to the item's ID)",
+  ["total.ITEMID"] = "how many you have with the bank (change ITEMID)",
+}
+-- the picker's groups, in order
+TOKEN_GROUPS = {
+  { "You", { "player.name", "player.level", "player.health", "player.healthmax", "player.power", "player.powermax", "player.class", "player.race" } },
+  { "Target", { "target.name", "target.level", "target.health" } },
+  { "Where & when", { "zone", "subzone", "realm", "time", "date", "fps" } },
+  { "Bags, money, mail", { "gold", "money", "bags.free", "bags.slots", "mail.count", "mail.new" } },
+  { "From the chain", { "value", "args" } },
+  { "Your data", { "var.NAME", "saved.NAME" } },
+  { "Items", { "count.ITEMID", "total.ITEMID" } },
+}
+
+-- the open project's element names, sorted
+local function ElementNames()
+  local names = {}
+  for _, n in pairs(project and project.nodes or {}) do
+    if n.name and n.name ~= "" then names[#names + 1] = n.name end
+  end
+  table.sort(names, function(a, b) return a:lower() < b:lower() end)
+  return names
+end
+
+---Menu items (for ShowMenu) listing every {token}, grouped under title rows. onPick("{key}") when
+---one is clicked. With group (a TOKEN_GROUPS title or "Elements") only that group.
+function TokenMenuItems(onPick, group)
+  local items = {}
+  local function Add(key, info)
+    items[#items + 1] = { text = "|cffffd100{" .. key .. "}|r  |cff999999" .. (info or "") .. "|r",
+      func = function() if onPick then onPick("{" .. key .. "}") end end }
+  end
+  for _, g in ipairs(TOKEN_GROUPS) do
+    if not group or group == g[1] then
+      items[#items + 1] = { text = g[1], title = true }
+      for _, key in ipairs(g[2]) do Add(key, GAME_TOKEN_INFO[key]) end
+    end
+  end
+  if not group or group == "Elements" then
+    items[#items + 1] = { text = "Elements", title = true }
+    local names = ElementNames()
+    for _, name in ipairs(names) do Add(name, "its value or text") end
+    if #names == 0 then items[#items + 1] = { text = "(no elements yet)", disabled = true } end
+  end
+  return items
+end
+
+---Open the {} picker under owner. When everything doesn't fit on the screen, the groups come first.
+function ShowTokenMenu(owner, onPick)
+  local all = TokenMenuItems(onPick)
+  local room = (UIParent and UIParent:GetHeight() or 768) - 40
+  if #all * 18 + 12 <= room then ShowMenu(owner, all) return end
+  local groups = {}
+  local names = {}
+  for _, g in ipairs(TOKEN_GROUPS) do names[#names + 1] = g[1] end
+  names[#names + 1] = "Elements"
+  groups[1] = { text = "Pick a group", title = true }
+  for _, name in ipairs(names) do
+    groups[#groups + 1] = { text = name .. "  >", func = function()
+      local list = TokenMenuItems(onPick, name)
+      list[#list + 1] = { text = "< Back", func = function() ShowTokenMenu(owner, onPick) end }
+      ShowMenu(owner, list)
+    end }
+  end
+  ShowMenu(owner, groups)
+end
+
+---Put a token into an edit box at its cursor (at the end when the box can't insert)
+function InsertToken(edit, tok)
+  local before = edit:GetText() or ""
+  if edit.Insert then edit:Insert(tok) end
+  if (edit:GetText() or "") == before then edit:SetText(before .. tok) end
+end
+
 ---Compare two values the way If Value Is does (numbers as numbers, text without case)
 function LogicCompare(a, op, b)
   if op == "is empty" then return a == nil or tostring(a):gsub("%s", "") == "" end
@@ -507,6 +594,14 @@ LogicIsSecret = IsSecret
 local function TokenRaw(key, src)
   if key == "value" then local v = SourceValue(src) return v ~= nil and v or "" end
   if key == "args" then local _, a = SourceValue(src) return a or "" end
+  -- {arg1}, {arg2}...: one of a game event's values (ENCOUNTER_END's boss name is {arg2})
+  local an = key:match("^arg(%d+)$")
+  if an then
+    local list = type(src) == "table" and src.list
+    local v = list and list[tonumber(an)]
+    if v == nil then return "" end
+    return v
+  end
   local var = key:match("^var%.(.+)$")
   if var then return LOGIC_VARS[var] or "" end
   local sv = key:match("^saved%.(.+)$")
@@ -719,9 +814,14 @@ function LogicStartRuntime()
   end
   runtime.frame:SetScript("OnEvent", function(_, ev, ...)
     if not TestMode() then return end
-    local parts = {}
-    for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
-    local src = { value = (...) ~= nil and tostring((...)) or "", args = table.concat(parts, " ") }
+    local parts, list = {}, {}
+    for i = 1, select("#", ...) do
+      local v = (select(i, ...))
+      list[i] = v
+      parts[#parts + 1] = IsSecret(v) and "?" or tostring(v)
+    end
+    local first = (...)
+    local src = { value = first ~= nil and (IsSecret(first) and "?" or tostring(first)) or "", args = table.concat(parts, " "), list = list }
     for _, id in ipairs(runtime.events and runtime.events[ev] or {}) do LogicRunBox(id, src) end
   end)
 end
@@ -797,6 +897,12 @@ local function TokenExpr(ctx, key, src)
   if key == "args" then
     if type(src) == "table" and src.args == "args" then ctx.usesEventArgs = true end
     return (type(src) == "table" and src.args) and ("tostring(" .. src.args .. " or \"\")") or "\"\""
+  end
+  -- {arg1}, {arg2}...: one of a game event's values, as it is (inside the event handler)
+  local an = key:match("^arg(%d+)$")
+  if an then
+    if type(src) == "table" and src.args == "args" then return "(select(" .. an .. ", ...) or \"\")" end
+    return "\"\""
   end
   local var = key:match("^var%.([%w_]+)$")
   if var then ctx.usesVars = true return "tostring(vars." .. var .. " or \"\")" end

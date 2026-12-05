@@ -218,6 +218,91 @@ SAMPLES = {
       Chain(Box("gameevent", { text = "PLAYER_REGEN_ENABLED" }), Box("hide", { element = f.id }))
       SetTocValue(project, "Shown", true)
     end },
+  { key = "lootme", label = "LootMe: loot reminder",
+    about = "A big LOOT THE BOSS! banner when a boss you fought dies (or a rare, from the Lua box on load), with a raid warning sound, until you open the loot. Click it to close it; /lmtest shows it.",
+    make = function()
+      -- the banner: no box, just big text with a bag on each side
+      local f = Add("Frame", nil, "lootBanner", nil, nil, 460, 76, { backdrop = "none" })
+      f.anchor.point, f.anchor.relPoint, f.anchor.x, f.anchor.y = "TOP", "TOP", 0, -110
+      local click = Add("Button", f, "bannerClick", 0, 0, 460, 76, { style = "plain", text = "", action = "none" })
+      local title = Add("Label", f, "lootText", 64, -4, 332, 42, { text = "LOOT THE BOSS!", font = "GameFontNormalHuge", color = { 1, 0.82, 0, 1 } })
+      Add("Texture", f, "bagLeft", 20, -10, 32, 32, { texture = "Interface\\Icons\\INV_Misc_Bag_10" })
+      Add("Texture", f, "bagRight", 408, -10, 32, 32, { texture = "Interface\\Icons\\INV_Misc_Bag_10" })
+      local name = Add("Label", f, "bossName", 64, -48, 332, 22, { text = "Boss name", font = "GameFontHighlightLarge", color = { 1, 1, 1, 1 } })
+      -- on load: hidden; the big title font; rares seen on target, focus, mouseover and nameplates
+      Chain(Box("load"), Box("hide", { element = f.id }), Box("code", { code = [==[
+-- The big title, like the real LootMe
+local titleText = lootText.fs or lootText
+titleText:SetFont("Fonts\\FRIZQT__.TTF", 34, "THICKOUTLINE")
+
+-- Rares too, from the game's own unit info (no combat log: Forever blocks it for addons).
+-- Some unit values are "secret" on Forever: Plain() drops those so we never touch one.
+local function Plain(v)
+  if issecretvalue and issecretvalue(v) then return nil end
+  return v
+end
+local function IsMob(guid)
+  return type(guid) == "string" and (guid:find("^Creature%-") or guid:find("^Vehicle%-")) and true or false
+end
+local function KindOfUnit(unit)
+  if Plain(UnitIsPlayer(unit)) then return nil end
+  local cls = Plain(UnitClassification(unit))
+  if cls == "worldboss" then return "rare" end
+  if Plain(UnitLevel(unit)) == -1 then return "boss" end
+  if cls == "rare" or cls == "rareelite" then return "rare" end
+end
+local seen, done = {}, {}
+local function Remind(who)
+  local label = bossName.fs or bossName
+  label:SetText(who or "Rare")
+  lootBanner:Show()
+  PlaySound(8959, "Master")
+end
+-- ask the game whether the corpse has loot for you (it can take a moment to know)
+local function CheckLootThen(guid, who, tries)
+  C_Timer.After(tries == 0 and 0.8 or 1.5, function()
+    local ok, hasLoot = pcall(CanLootUnit, guid)
+    hasLoot = ok and Plain(hasLoot)
+    if not ok or hasLoot == nil or hasLoot then Remind(who)
+    elseif tries < 2 then CheckLootThen(guid, who, tries + 1) end
+  end)
+end
+-- remember rares and bosses we see; remind when one is dead and ours
+local function NoteUnit(unit)
+  if not Plain(UnitExists(unit)) then return end
+  local guid = Plain(UnitGUID(unit))
+  if not IsMob(guid) then return end
+  local kind = KindOfUnit(unit)
+  if kind and not seen[guid] then seen[guid] = Plain(UnitName(unit)) or "?" end
+  local who = seen[guid]
+  if not who or done[guid] or not Plain(UnitIsDead(unit)) then return end
+  done[guid] = true
+  if Plain(UnitIsTapDenied(unit)) then return end -- someone else's kill
+  who = who ~= "?" and who or nil
+  if CanLootUnit then CheckLootThen(guid, who, 0) else Remind(who) end
+end
+local watch = CreateFrame("Frame")
+for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_FLAGS", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED" }) do
+  pcall(watch.RegisterEvent, watch, ev)
+end
+watch:SetScript("OnEvent", function(_, event, unit)
+  if event == "PLAYER_TARGET_CHANGED" then NoteUnit("target")
+  elseif event == "PLAYER_FOCUS_CHANGED" then NoteUnit("focus")
+  elseif event == "UPDATE_MOUSEOVER_UNIT" then NoteUnit("mouseover")
+  elseif unit and unit ~= "player" and not unit:find("^party%d") and not unit:find("^raid%d") then NoteUnit(unit) end
+end)]==] }))
+      -- bosses: a won encounter ({arg5} is 1 on success, {arg2} the boss's name), or a boss kill
+      local won = Box("gameevent", { text = "ENCOUNTER_END" })
+      local ok = Box("ifvalue", { text = "{arg5}", op = "is", cmp = "1" })
+      LogicLink(won.id, "out", ok.id)
+      LogicLink(ok.id, "yes", Chain(Box("settext", { element = name.id, text = "{arg2}" }), Box("show", { element = f.id }), Box("sound", { number = 8959 })).id)
+      Chain(Box("gameevent", { text = "BOSS_KILL" }), Box("settext", { element = name.id, text = "{arg2}" }), Box("show", { element = f.id }), Box("sound", { number = 8959 }))
+      -- looting, a click, or a test
+      Chain(Box("gameevent", { text = "LOOT_OPENED" }), Box("hide", { element = f.id }))
+      Chain(Box("click", { element = click.id }), Box("hide", { element = f.id }))
+      Chain(Box("slash", { text = "/lmtest" }), Box("settext", { element = name.id, text = "Big Test Boss" }), Box("show", { element = f.id }), Box("sound", { number = 8959 }))
+      SetTocValue(project, "Shown", true)
+    end },
   { key = "gold", label = "Gold tracker",
     about = "Remembers your gold when you log in and shows how much you've made (or spent) since, kept up to date.",
     make = function()

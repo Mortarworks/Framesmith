@@ -12,6 +12,7 @@ setfenv(1, ns.env)
 local insp
 local LABEL_W, FIELD_X = 78, 84
 local rows = {}      -- field rows, reused
+local TOKEN_PROPS = { live = true, liveValue = true, liveMax = true } -- text fields that take {tokens}
 local shownNode
 
 local POINT_LABELS = { TOPLEFT = "Top left", TOP = "Top", TOPRIGHT = "Top right", LEFT = "Left", CENTER = "Center",
@@ -66,6 +67,16 @@ local function FieldRow(content)
   r.swatch:SetPoint("LEFT", FIELD_X, 0)
   r.icon = IconButton(r, 22, nil, function() if r.click then r.click() end end, "Pick a picture", "Opens the icon picker.")
   r.icon:SetPoint("LEFT", FIELD_X, 0)
+  -- the {} picker at the end of fields that take {tokens} (Live text, Live value, Live max)
+  r.tokens = SmallButton(r, "{}", 24, function(self)
+    ShowTokenMenu(self, function(tok)
+      InsertToken(r.field, tok)
+      r.field.fsDirty = nil
+      if r.commit then Safely("field", r.commit, r.field:GetText() or "") end
+    end)
+  end, "Insert a {token}", "Pick game info, a variable or an element's value to put in this text.", 20)
+  r.tokens:SetPoint("RIGHT", -4, 0)
+  r.tokens:Hide()
   -- the property's explanation on the row (the controls sit on top and still take clicks)
   r:EnableMouse(true)
   r:SetScript("OnEnter", function(self)
@@ -93,6 +104,7 @@ local function UseRow(i, label, kind)
   if not r then r = FieldRow(insp.content); rows[i] = r end
   r.label:SetText(label)
   r.field2:SetShown(kind == "pair")
+  r.tokens:Hide()
   r.cap1:SetShown(kind == "pair")
   r.cap2:SetShown(kind == "pair")
   r.commit2 = nil
@@ -372,6 +384,11 @@ local function TypeProps(node, start, y)
       if prop.kind == "text" or prop.kind == "list" then
         r.refresh = function() r.field:Set(Value() or "") end
         r.commit = function(text) ChangeProp(node, prop.key, text) end
+        if TOKEN_PROPS[prop.key] then
+          -- room for the {} picker at the end of the field
+          r.tokens:Show()
+          r.field:SetPoint("RIGHT", r.tokens, "LEFT", -4, 0)
+        end
       elseif prop.kind == "number" then
         r.refresh = function() r.field:Set(Value() or 0) end
         r.commit = function(text) local v = tonumber(text) if v then ChangeProp(node, prop.key, v) else r.refresh() end end

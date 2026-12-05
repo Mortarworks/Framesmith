@@ -196,7 +196,7 @@ local function Later(w)
 end
 
 local function Build()
-  local w = Panel("FramesmithCode", { title = "Code", w = 760, h = 600, key = "code", resizable = true, minW = 560, minH = 360, maxW = 1600, maxH = 1200, strata = TOOL_STRATA })
+  local w = Panel("FramesmithCode", { title = "Code", w = 760, h = 600, key = "code", resizable = true, minW = 740, minH = 360, maxW = 1600, maxH = 1200, strata = TOOL_STRATA })
   w.solid = true
   SkinPanel(w)
   CloseOnEscape(w)
@@ -213,20 +213,23 @@ local function Build()
     x = x + width + 4
     return b
   end
-  w.fromExport = Btn("From export", 100, function()
+  -- (the row ends at 522 px: the Colors/Check switches start at 558 in the 760 px window)
+  w.fromExport = Btn("From export", 92, function()
     EnsureProject()
     w.box:SetText(StripDesign(ExportLua(project)))
     w.box:SetCursorPosition(0)
     Refresh(w)
   end, "From export", "Puts your design's exported code in here (the open project).")
-  w.importB = Btn("Import design", 110, function()
+  w.importB = Btn("Import design", 100, function()
     local name, info = ImportDesign(w.box:GetText() or "")
     if name then Print(("Opened %s (%d elements) from the code window."):format(name, info))
       if not Designing() then StartDesigning() end
     else Print(tostring(info)) end
   end, "Import design", "Reads the design at the bottom of the code (edit it here if you like) into a new project.")
-  w.check = Btn("Check", 64, function() Refresh(w) end, "Check", "Compiles it (nothing runs) and lints it now.")
-  w.run = Btn("|cffff8040Run|r", 56, function()
+  w.snippets = Btn("Snippets", 68, function() ShowSnippetMenu(w.snippets) end,
+    "Snippets", "Ready-made bits of addon code (slash command, events, saved data, timers, frames, Forever's own ways). Click one to put it where your cursor is.")
+  w.check = Btn("Check", 56, function() Refresh(w) end, "Check", "Compiles it (nothing runs) and lints it now.")
+  w.run = Btn("|cffff8040Run|r", 48, function()
     local text = w.box:GetText() or ""
     local ok, line, msg = RunCode(text, (project and AddonFolderName(project)) or "FramesmithRun")
     if ok then
@@ -237,8 +240,8 @@ local function Build()
       if line then GoToLine(line) end
     end
   end, "Run", "Runs the code in the game for real (only when you click). Errors are caught and shown with their line. Frames it makes stay until /reload.")
-  w.copy = Btn("Select all", 80, function() w.box:SetFocus(); w.box:HighlightText() end, "Select all", "Then Ctrl+C to copy.")
-  w.clear = Btn("Clear", 56, function() w.box:SetText(""); Refresh(w) end)
+  w.copy = Btn("Select all", 72, function() w.box:SetFocus(); w.box:HighlightText() end, "Select all", "Then Ctrl+C to copy.")
+  w.clear = Btn("Clear", 50, function() w.box:SetText(""); Refresh(w) end)
   w.colorsT = ToggleRow(w, "codeColors", "Colors", "Syntax colors on the code.", function() Refresh(w) end, 90)
   w.colorsT:SetPoint("TOPRIGHT", -112, -30)
   w.checkT = ToggleRow(w, "codeCheck", "Check", "Compile check and lint while you type.", function() Refresh(w) end, 90)
@@ -330,6 +333,25 @@ local function Build()
   w.Refresh = function() Refresh(w) end
   win = w
   return w
+end
+
+---Put a snippet's code where the cursor is (on a line of its own)
+function InsertSnippet(s)
+  local w = win or Build()
+  if not w:IsShown() then ShowCode() end
+  local text = w.box:GetText() or ""
+  local at = w.box:GetCursorPosition() or #text
+  local code = s.code
+  if at > 0 and text:sub(at, at) ~= "\n" then code = "\n" .. code end
+  w.box:SetFocus()
+  w.box:Insert(code)
+  Refresh(w)
+  w.status:SetText(("|cff40ff40Added:|r %s. %s"):format(s.name, w.status:GetText() or ""))
+end
+
+---The Snippets menu, under the button that opened it
+function ShowSnippetMenu(owner)
+  return ShowMenu(owner, SnippetMenuItems(function(s) InsertSnippet(s) end))
 end
 
 ---Open the code window (with text, or what was in it last time)

@@ -22,9 +22,11 @@ local HELP = {
   "/fsm export [lua|addon|string]  the export window",
   "/fsm import  paste a design back in",
   "/fsm code  the code window (colors, live check, lint, Run)",
+  "/fsm snippets  the code window with its Snippets menu (ready-made bits of addon code)",
   "/fsm toc  the exported addon's .toc: every field, ready-made toc templates",
   "/fsm files  one .lua file, or split into files and folders (a file per window, the logic, startup)",
   "/fsm logic  boxes and cables: make it do things without code",
+  "/fsm tokens  every {token} you can put in Live text and Logic texts, and what it is",
   "/fsm undo, /fsm redo",
   "/fsm grid <size>  grid size (2 to 64)",
   "/fsm panels  reset windows: every window and the status bar back where they started",
@@ -119,9 +121,15 @@ function RunCommand(msg)
     ShowExport(which)
   elseif cmd == "import" then ShowImport()
   elseif cmd == "code" then ToggleCode()
+  elseif cmd == "snippets" then local cw = ShowCode(); ShowSnippetMenu(cw.snippets)
   elseif cmd == "toc" then ToggleToc()
   elseif cmd == "files" then ToggleFiles()
   elseif cmd == "logic" then ToggleLogic()
+  elseif cmd == "tokens" or cmd == "token" then
+    Print("Tokens (type them in Live text, Live value / max, or a Logic box's text):")
+    for _, it in ipairs(TokenMenuItems()) do
+      if it.title then print("  |cffe8a33d" .. it.text .. "|r") else print("    " .. it.text) end
+    end
   elseif cmd == "undo" then Undo()
   elseif cmd == "redo" then Redo()
   elseif cmd == "grid" then

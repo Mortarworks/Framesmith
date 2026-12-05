@@ -21,6 +21,7 @@ Core\Project.lua
 Core\Export.lua
 Core\Import.lua
 Core\Lint.lua
+Core\Snippets.lua
 Core\Templates.lua
 Core\Toc.lua
 Core\Logic.lua
