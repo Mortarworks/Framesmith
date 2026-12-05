@@ -150,7 +150,7 @@ local function Build()
   head:SetText("Element               English                                         Translation (Enter to keep it)")
   local scroll, list = ScrollArea(p)
   scroll:SetPoint("TOPLEFT", 10, -78)
-  scroll:SetPoint("BOTTOMRIGHT", -28, 12)
+  scroll:SetPoint("BOTTOMRIGHT", -28, 24) -- (above the resize grip)
   list:SetWidth(480)
   scroll:HookScript("OnSizeChanged", function(_, sw) if sw and sw > 0 then list:SetWidth(sw) end end)
   p.list, p.rows = list, {}

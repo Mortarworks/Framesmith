@@ -193,7 +193,7 @@ function BuildInspector()
   p.close:SetScript("OnClick", function() TogglePanel("inspector", false) end)
   local scroll, content = ScrollArea(p)
   scroll:SetPoint("TOPLEFT", 8, -28)
-  scroll:SetPoint("BOTTOMRIGHT", -28, 10)
+  scroll:SetPoint("BOTTOMRIGHT", -28, 24) -- (above the resize grip: the scrollbar's down button sits right there)
   content:SetWidth(232)
   p.scroll, p.content = scroll, content
   insp = p
