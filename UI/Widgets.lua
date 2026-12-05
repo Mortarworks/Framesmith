@@ -392,6 +392,21 @@ local function SavePanel(f)
   if point then db.windows[f.fsKey] = { point, relPoint, Round(x), Round(y), w = f.fsResizable and Round(f:GetWidth()) or nil, h = f.fsResizable and Round(f:GetHeight()) or nil } end
 end
 
+-- The Toolbox (top left) and Elements (bottom left) share the left side of the screen: their
+-- starting heights are split from the screen's height so they never overlap, with a gap between.
+local LEFT_TOP, LEFT_BOTTOM, LEFT_GAP = 56, 80, 10
+function LeftColumnHeight(key)
+  local screenH = UIParent:GetHeight() or 768
+  local room = screenH - LEFT_TOP - LEFT_BOTTOM - LEFT_GAP
+  local pal, tree = panels.palette, panels.tree
+  local palMin, treeMin = pal and pal.fsMinH or 260, tree and tree.fsMinH or 180
+  local palDef, treeDef = pal and pal.fsDefaultH or 600, tree and tree.fsDefaultH or 360
+  local treeH = math.min(treeDef, math.max(treeMin, math.floor(room * 0.38)))
+  local palH = math.min(palDef, math.max(palMin, room - treeH))
+  if palH + treeH > room then treeH = math.max(treeMin, room - palH) end
+  return key == "palette" and palH or treeH
+end
+
 function PlacePanel(f)
   local s = db and db.windows[f.fsKey] or nil
   local d = DEFAULT_SPOTS[f.fsKey] or { "CENTER", "CENTER", 0, 0 }
@@ -402,6 +417,7 @@ function PlacePanel(f)
     if f.fsResizable and s.w and s.h then f:SetSize(math.max(s.w, f.fsMinW or 0), math.max(s.h, f.fsMinH or 0)) end
   else
     f:SetPoint(d[1], UIParent, d[2], d[3], d[4])
+    if f.fsKey == "palette" or f.fsKey == "tree" then f:SetHeight(LeftColumnHeight(f.fsKey)) end
   end
 end
 

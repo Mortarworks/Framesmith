@@ -4,7 +4,7 @@
 ## Title: Framesmith
 ## Notes: Design addon windows right on the game screen, try them out, and export clean Lua (or a whole starter addon).
 ## Author: Natop (generalwrex)
-## Version: 0.1.0
+## Version: 0.1.1
 ## Category: Development Tools
 ## X-License: MIT
 ## X-Website: https://github.com/Mortarworks/Framesmith

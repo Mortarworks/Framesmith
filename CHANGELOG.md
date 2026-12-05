@@ -1,5 +1,10 @@
 # Framesmith changelog
 
+## Unreleased: 0.1.1
+
+- Reset windows (and the first open) no longer puts Elements on top of the Toolbox's bottom buttons. The two split the left side to fit your screen.
+- Properties and Translations: the scroll lists end above the resize grip, so the scrollbar's down button isn't hidden under it.
+
 ## 0.1.0
 
 First version. I had an old UI designer from the beta and rebuilt it properly.
