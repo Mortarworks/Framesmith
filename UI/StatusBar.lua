@@ -43,6 +43,22 @@ local function Build()
   f.right:SetPoint("RIGHT", -8, 0)
   f.mid = Text("CENTER")
   f.mid:SetPoint("CENTER")
+  -- drag it anywhere (it stays there); right-click puts it back between the panels
+  f:EnableMouse(true)
+  f:SetMovable(true)
+  f:SetClampedToScreen(true)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", function(self) self.fsMoving = true; self:StartMoving() end)
+  f:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    self.fsMoving = nil
+    local l, b = self:GetLeft(), self:GetBottom()
+    db.statusBarPos = { x = math.floor(l + 0.5), y = math.floor(b + 0.5), w = math.floor(self:GetWidth() + 0.5) }
+  end)
+  f:SetScript("OnMouseUp", function(_, button)
+    if button == "RightButton" then db.statusBarPos = nil; Safely("status bar", RefreshStatusBar) end
+  end)
+  TipOn(f, "Status bar", "Drag to move it. Right-click puts it back between the Elements and History panels. Settings can turn it off.")
   f:Hide()
   bar = f
   return f
@@ -55,8 +71,15 @@ end
 
 -- between the Elements and History panels' bottoms, else above the action bars
 local function Place(f)
-  local tree, hist = Shown("tree"), Shown("history")
+  if f.fsMoving then return end
   f:ClearAllPoints()
+  local pos = db and db.statusBarPos
+  if pos then
+    f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", pos.x, pos.y)
+    f:SetWidth(pos.w or 900)
+    return
+  end
+  local tree, hist = Shown("tree"), Shown("history")
   local s = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
   if tree and hist and hist:GetLeft() - tree:GetRight() > 200 then
     local left, right = tree:GetRight() + 8, hist:GetLeft() - 8
