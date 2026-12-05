@@ -9,7 +9,7 @@ body:
     id: idea
     attributes:
       label: What would you like Framesmith to do?
-      placeholder: "It would be great if the menu..."
+      placeholder: "It would be great if Logic had a box that..."
     validations:
       required: true
   - type: textarea

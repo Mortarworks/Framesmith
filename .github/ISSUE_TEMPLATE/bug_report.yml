@@ -23,7 +23,7 @@ body:
     attributes:
       label: What happened?
       description: What did you do, what did you expect, and what happened instead?
-      placeholder: "I opened the bank and it put my Strange Dust away even though..."
+      placeholder: "I dragged a Button into my Window and pressed Test, but clicking it did nothing..."
     validations:
       required: true
   - type: textarea

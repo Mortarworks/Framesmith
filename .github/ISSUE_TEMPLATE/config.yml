@@ -5,3 +5,9 @@ contact_links:
   - name: Framesmith on CurseForge
     url: https://www.curseforge.com/wow/addons/framesmith
     about: Download the addon and read what it does.
+  - name: Framesmith guide
+    url: https://mortarworks.github.io/framesmith/
+    about: How everything works, the text tokens, and answers to common questions.
+  - name: Problem with Framesmith Companion (the Windows app)
+    url: https://github.com/Mortarworks/FramesmithCompanion/issues
+    about: The Companion has its own issue list.
